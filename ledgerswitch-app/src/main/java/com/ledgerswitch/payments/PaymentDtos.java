@@ -30,10 +30,12 @@ public final class PaymentDtos {
     }
 
     public record AttemptView(UUID id, int attemptNo, String psp, String pspReference, String status,
-                              Integer latencyMs, String errorCode) {
+                              Integer latencyMs, String errorCode, Integer pollCount, OffsetDateTime nextPollAt,
+                              OffsetDateTime createdAt) {
         static AttemptView of(PaymentAttempt a) {
+            boolean polled = a.status() == AttemptStatus.UNKNOWN || a.pollCount() > 0;
             return new AttemptView(a.id(), a.attemptNo(), a.psp(), a.pspReference(), a.status().name(), a.latencyMs(),
-                    a.errorCode());
+                    a.errorCode(), polled ? a.pollCount() : null, a.nextPollAt(), a.createdAt());
         }
     }
 

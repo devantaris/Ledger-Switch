@@ -68,12 +68,27 @@ public class PaymentRepository {
     }
 
     public List<Payment> list(UUID merchantId, PaymentStatus status, int limit) {
+        return search(merchantId, status, null, null, limit);
+    }
+
+    /**
+     * Operator search, newest first. {@code query} matches a payment id (full, or its last characters),
+     * a PSP reference or a merchant reference. {@code before} pages backwards through older rows.
+     */
+    public List<Payment> search(UUID merchantId, PaymentStatus status, String query, OffsetDateTime before,
+                                int limit) {
         StringBuilder sql = new StringBuilder("SELECT * FROM payments WHERE 1=1");
         if (merchantId != null) {
             sql.append(" AND merchant_id = :merchant");
         }
         if (status != null) {
             sql.append(" AND status = :status");
+        }
+        if (query != null && !query.isBlank()) {
+            sql.append(" AND (id::text = :q OR id::text LIKE :suffix OR psp_reference = :q OR merchant_reference = :q)");
+        }
+        if (before != null) {
+            sql.append(" AND created_at < :before");
         }
         sql.append(" ORDER BY created_at DESC LIMIT :limit");
         JdbcClient.StatementSpec spec = jdbc.sql(sql.toString()).param("limit", limit);
@@ -83,7 +98,22 @@ public class PaymentRepository {
         if (status != null) {
             spec = spec.param("status", status.name());
         }
+        if (query != null && !query.isBlank()) {
+            String q = query.trim().toLowerCase();
+            spec = spec.param("q", q).param("suffix", "%" + q.replace("%", "").replace("_", "\\_"));
+        }
+        if (before != null) {
+            spec = spec.param("before", before);
+        }
         return spec.query(PaymentRepository::map).list();
+    }
+
+    /** Payment counts by status, for the console's filter chips. */
+    public java.util.Map<String, Long> countsByStatus() {
+        java.util.Map<String, Long> m = new java.util.LinkedHashMap<>();
+        jdbc.sql("SELECT status, count(*) AS n FROM payments GROUP BY status")
+                .query((rs, n) -> m.put(rs.getString("status"), rs.getLong("n"))).list();
+        return m;
     }
 
     /**

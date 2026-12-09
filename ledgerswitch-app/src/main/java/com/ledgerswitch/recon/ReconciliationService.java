@@ -228,15 +228,36 @@ public class ReconciliationService {
     }
 
     public List<Item> items(UUID runId) {
-        return jdbc.sql("""
+        return itemsPage(runId, null, true, 0, Integer.MAX_VALUE).items();
+    }
+
+    public record ItemsPage(List<Item> items, long total, int offset, int limit) {
+    }
+
+    /**
+     * One page of a run's items, filtered on the server so counts and paging agree with the run summary.
+     * {@code bucket} null means every bucket; matched rows are left out unless asked for.
+     */
+    public ItemsPage itemsPage(UUID runId, String bucket, boolean includeMatched, int offset, int limit) {
+        String where = " WHERE run_id = :id"
+                + (bucket != null ? " AND bucket = :bucket" : "")
+                + (includeMatched ? "" : " AND bucket <> 'MATCHED'");
+        JdbcClient.StatementSpec count = jdbc.sql("SELECT count(*) FROM recon_items" + where).param("id", runId);
+        JdbcClient.StatementSpec page = jdbc.sql("""
                 SELECT bucket, resolution, psp_reference, merchant_reference, payment_id, ledger_amount, psp_amount,
-                       details FROM recon_items WHERE run_id = :id ORDER BY id
-                """).param("id", runId)
-                .query((rs, n) -> new Item(rs.getString("bucket"), rs.getString("resolution"),
+                       details FROM recon_items""" + where + " ORDER BY id OFFSET :offset LIMIT :limit")
+                .param("id", runId).param("offset", offset).param("limit", limit);
+        if (bucket != null) {
+            count = count.param("bucket", bucket);
+            page = page.param("bucket", bucket);
+        }
+        long total = count.query(Long.class).single();
+        List<Item> items = page.query((rs, n) -> new Item(rs.getString("bucket"), rs.getString("resolution"),
                         rs.getString("psp_reference"), rs.getString("merchant_reference"),
                         rs.getObject("payment_id", UUID.class), (Long) rs.getObject("ledger_amount"),
                         (Long) rs.getObject("psp_amount"), rs.getString("details")))
                 .list();
+        return new ItemsPage(items, total, offset, limit);
     }
 
     private static Optional<UUID> parse(String s) {

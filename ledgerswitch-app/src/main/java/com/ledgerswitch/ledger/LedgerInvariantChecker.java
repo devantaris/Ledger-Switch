@@ -22,6 +22,9 @@ public class LedgerInvariantChecker {
     public record Violation(String invariant, String detail) {
     }
 
+    /** Number of distinct invariants {@link #check()} verifies. */
+    public static final int CHECKS = 8;
+
     @Transactional(readOnly = true)
     public List<Violation> check() {
         List<Violation> v = new ArrayList<>();

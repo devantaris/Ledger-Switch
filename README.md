@@ -49,7 +49,7 @@ One deployable with clear internal modules plus a separate **mock-psp** service:
 | `webhooks` | Signed PSP webhooks, deduplicated in an inbox in the same transaction as the state change |
 | `outbox` | Transactional outbox, Kafka relay, idempotent consumers |
 | `recon` | Settlement file matching, auto-resolution, settlement journals |
-| `admin` | Operator API + live dashboard at `/dashboard.html` |
+| `admin` | Operator API + ops console at `/dashboard.html` |
 
 ---
 
@@ -72,7 +72,7 @@ docker compose --profile apps --profile observability up -d --build
 
 | URL | What |
 |---|---|
-| http://localhost:8080/dashboard.html | Ops dashboard: routing, breakers, payments, ledger, invariants, recon |
+| http://localhost:8080/dashboard.html | Ops console: live balance proof, PSP health and traffic shifts, stuck payments, payment drill-down with journals, trial balance, recon breaks |
 | http://localhost:3000/d/ledgerswitch | Grafana dashboard (traffic share per PSP, latency, breakers, outbox lag) |
 | http://localhost:16686 | Jaeger traces |
 | http://localhost:8081/admin/psps | Mock PSP failure knobs |
@@ -121,13 +121,13 @@ Each journal sums to zero; the database refuses to commit one that does not.
 
 **The UNKNOWN state.** When a PSP times out we don't know whether the customer was charged. Failing over to another PSP could charge them twice. LedgerSwitch fails over only on definitive outcomes (a decline, or a connection that was refused so no bytes reached the PSP). On timeouts, 5xx or a dropped connection the payment parks in `UNKNOWN`; a webhook or the status poller resolves it. "Not found at the PSP" is trusted only after a grace period, because the request may still be in flight.
 
-**PSP calls never run inside a database transaction.** The attempt row is committed *before* the network call, so a crash mid-call leaves evidence. On restart, an in-flight attempt is treated as UNKNOWN, never retried blindly.
+**PSP calls never run inside a database transaction.** The attempt row is committed *before* the network call, so a crash mid-call leaves evidence. When the request is retried (or its idempotency lock expires), an in-flight attempt is treated as UNKNOWN, never retried blindly. There is no background sweeper for abandoned in-flight attempts yet (see Known limitations).
 
 **Optimistic locking.** Payment updates use `UPDATE … WHERE id = ? AND version = ?`. The synchronous response, the webhook, the poller and reconciliation can all race to apply the same outcome; the loser reloads, sees the new state and does nothing. Events that would move a payment backwards (a late `authorized` after `captured`) are ignored.
 
 **Idempotency keys.** The key row (`IN_PROGRESS`) and the payment row are inserted in one transaction. A concurrent duplicate blocks on the unique index, then gets `409`. A retry after completion gets the stored response byte for byte (`Idempotent-Replayed: true`). The same key with a different body gets `422`. If the owner crashed, the lock expires and the next retry resumes the payment. Redis caches completed responses only. It is an optimisation: if Redis is down, Postgres answers.
 
-**Transactional outbox.** The state change and its event commit together. A relay publishes with `FOR UPDATE SKIP LOCKED`, keyed by payment id so a payment's events stay ordered. If Kafka is down, payments keep working and events queue in the table. Delivery is at-least-once; consumers deduplicate on the event id.
+**Transactional outbox.** The state change and its event commit together. A relay publishes with `FOR UPDATE SKIP LOCKED`, keyed by payment id, so with a single relay a payment's events stay in order (with several relays they can interleave; see Known limitations). If Kafka is down, payments keep working and events queue in the table. Delivery is at-least-once; consumers deduplicate on the event id.
 
 **Routing.** V1 ranks PSPs by a Laplace-smoothed success rate over a 5-minute sliding window (so 1/1 does not beat 950/1000), with a Resilience4j circuit breaker per PSP that counts only PSP-side failures (timeouts, 5xx, connection errors), not card declines. V2 is Thompson sampling: each PSP's success probability is a Beta distribution; ranking by a random draw keeps sending a little traffic to uncertain PSPs, so a recovered PSP is rediscovered automatically. Greedy V1 can't do that (see the demo below). Non-retryable declines (`INSUFFICIENT_FUNDS`, …) are not failed over, because another PSP would decline too.
 
@@ -147,7 +147,7 @@ More detail in [docs/DECISIONS.md](docs/DECISIONS.md).
 | PSP times out after charging | Failover double-charges | UNKNOWN + status poll, no failover | `PaymentFlowTest.timeout_parks_payment_in_unknown_and_never_fails_over` |
 | PSP times out, never got the request | Payment stuck forever | NOT_FOUND after grace → FAILED safely | `PaymentFlowTest.timeout_where_psp_never_charged_resolves_to_failed` |
 | PSP status API also down | Wrong guess either way | Stays UNKNOWN, exponential backoff, manual review after N polls | `PaymentFlowTest.unknown_stays_unknown_while_the_psp_status_api_is_down` |
-| Process crashes mid PSP call | Retry on another PSP double-charges | Attempt row committed first; recovery marks it UNKNOWN | `PaymentFlowTest.crash_during_psp_call_is_recovered_as_unknown_not_retried_elsewhere` |
+| Process crashes mid PSP call | Retry on another PSP double-charges | Attempt row committed first; when the payment is processed again it is marked UNKNOWN, not retried elsewhere | `PaymentFlowTest.crash_during_psp_call_is_recovered_as_unknown_not_retried_elsewhere` (drives the recovery path directly; no restart test yet) |
 | Owner of an idempotency key crashes | Key locked forever | Lock TTL; next retry resumes the payment | `IdempotencyTest.abandoned_request_is_resumed_after_its_lock_expires` |
 | Definitive decline | Lost sale | Fail over to the next PSP | `PaymentFlowTest.definitive_decline_fails_over_to_the_next_psp` |
 | Connection refused | Lost sale | Classified NOT_SENT, safe to fail over | `HttpPspClientTest.connection_refused_is_not_sent_and_safe_to_fail_over` |
@@ -157,9 +157,10 @@ More detail in [docs/DECISIONS.md](docs/DECISIONS.md).
 | Forged webhook | Fake "captured" | HMAC-SHA256, constant-time compare | `PspWebhookTest.forged_webhook_is_rejected` |
 | "Authorized" arrives, "captured" is lost | Auto-capture payment stuck, PSP holds money the ledger never saw | Resolver completes stuck auto-captures (PSP capture is idempotent) | `PspWebhookTest.auto_capture_payment_left_authorized_by_a_webhook_is_completed_by_the_resolver` (found by jqwik) |
 | Refund times out | Refunded twice or never | Refund id is the PSP idempotency key; UNKNOWN + poll | `PaymentFlowTest.ambiguous_refund_is_resolved_by_polling` |
-| Concurrent refunds | Over-refund | Row lock + reserved amount check + DB CHECK constraint | `PaymentFlowTest.cannot_refund_more_than_captured` |
-| Kafka down | Events lost, or payments blocked | Outbox keeps them; relay retries; payments unaffected | `OutboxKafkaTest` + design |
+| Over-refund | Refunded more than captured | Row lock + reserved amount check + DB CHECK constraint | `PaymentFlowTest.cannot_refund_more_than_captured` (sequential; concurrent refunds rely on `SELECT … FOR UPDATE` and are not load-tested yet) |
+| Kafka down | Events lost, or payments blocked | Outbox keeps them; relay retries; payments unaffected | Design only: no Kafka-outage test yet |
 | Kafka redelivers | Consumer double-counts | `processed_events` dedup | `OutboxKafkaTest.consumers_ignore_redelivered_events` |
+| Non-INR payment | Posted to an INR account, rolled back after the PSP charged | Account codes carry their currency (`PSP_A_RECEIVABLE_USD`) | `PaymentFlowTest.payments_in_another_currency_post_to_that_currencys_accounts` (bug found in review) |
 | Lost webhook and poll gave up | Ledger missing a capture | Reconciliation finds it in the settlement file and resolves via status API | `ReconciliationTest.sorts_every_row_into_the_right_bucket_and_settles_matches` |
 | Settlement file wrong / missing rows | Money silently wrong | AMOUNT_MISMATCH / MISSING_IN_PSP flagged, never auto-fixed | `ReconciliationTest` |
 | Re-running reconciliation | Settled twice | Settlement journal reference is unique | `ReconciliationTest.rerunning_a_day_does_not_settle_twice` |
@@ -172,7 +173,7 @@ More detail in [docs/DECISIONS.md](docs/DECISIONS.md).
 ## Testing
 
 ```bash
-./mvnw test        # 61 tests; needs Docker for Testcontainers
+./mvnw test        # 62 tests; needs Docker for Testcontainers
 ```
 
 - **Invariant checker after every integration test.** Every journal balances, the trial balance is zero, no payment has two captures, each payment row agrees with its CAPTURE/REFUND journals, refund rows agree with the payment, and at most one attempt per payment succeeded. A test cannot pass while leaving the books inconsistent.
@@ -262,12 +263,25 @@ docs/               build plan and design decisions
 | POST | `/v1/payments/{id}/refunds` | `Idempotency-Key`; partial or full |
 | GET | `/v1/payments/{id}/refunds` | |
 | POST | `/webhooks/psp/{psp}` | PSP → LedgerSwitch, `X-Psp-Signature: sha256=…` |
-| GET | `/admin/payments`, `/admin/payments/{id}` | With ledger postings |
+| GET | `/admin/overview` | Everything the console's first screen needs in one call (volume, PSP health, traffic buckets, balance proof, attention queue) |
+| GET | `/admin/payments?status=&q=&before=`, `/admin/payments/{id}` | Search by id, id suffix, PSP or merchant reference; detail includes ledger postings |
 | GET | `/admin/ledger/balances`, `/admin/ledger/invariants` | |
 | GET/PUT | `/admin/routing`, `/admin/routing/strategy` | |
 | POST | `/admin/resolver/run`, `/admin/recon/runs` | Manual triggers (both also run on schedules) |
 
 Merchant authentication is simplified to the `X-Merchant-Id` header, and `/admin` is unauthenticated. Both are out of scope here; in production they would sit behind API keys and an internal network.
+
+## Known limitations
+
+Found in design review and not fixed yet. Each is a good next commit, with a failing test first.
+
+- **Idempotency lease expiry during a slow request.** If a request outlives the 30 s lock, a retry can take over while the original is still running. The original then fails with a 500, and the payment can be left UNKNOWN with no UNKNOWN attempt for the poller to find. A fencing token, or renewing the lease, fixes it.
+- **No sweeper for abandoned in-flight attempts.** Recovery only runs when the same request is retried. A background job should move old PENDING attempts to UNKNOWN.
+- **Several outbox relays can reorder a payment's events.** `SKIP LOCKED` splits batches across relays. The fix is a single leader (advisory lock), or consumers that ignore events older than the state they hold.
+- **Merchant webhooks give up after about 30 s of retries.** There is no dead-letter queue or per-merchant delivery table yet, so a long merchant outage drops events.
+- **Routing state is per instance.** Each app instance keeps its own success window and circuit breakers. Behind a load balancer they would need shared counters, for example in Redis.
+- **Settlement is booked gross.** Real PSPs settle net of MDR and tax, refunds and chargebacks aren't in the recon file model, and recon matches by UTC capture day rather than open receivables. There are no merchant payouts, voids, auth expiry, partial capture or disputes yet.
+- **Late success after FAILED is only logged.** It should post to a suspense account and trigger an automatic refund.
 
 ## Status against the plan
 

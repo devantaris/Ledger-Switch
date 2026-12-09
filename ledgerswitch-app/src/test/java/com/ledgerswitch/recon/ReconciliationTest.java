@@ -53,7 +53,7 @@ class ReconciliationTest extends AbstractIntegrationTest {
                 40_000, "INR"));
         file.add(new SettlementRow("PSP_C_ghost_1", "not-a-uuid", "CAPTURE", 999, "INR"));
         psp.settlement(file);
-        long bankBefore = ledger.balance(Accounts.BANK_CASH);
+        long bankBefore = ledger.balance(Accounts.bankCash("INR").code());
 
         ReconciliationService.RunSummary run = recon.run("PSP_C", TODAY);
 
@@ -70,7 +70,7 @@ class ReconciliationTest extends AbstractIntegrationTest {
         // the lost-webhook payment was fixed by asking the PSP
         assertThat(get("/v1/payments/" + lostWebhook.id()).text("status")).isEqualTo("CAPTURED");
         // only matched + auto-resolved rows move money to the bank
-        assertThat(ledger.balance(Accounts.BANK_CASH) - bankBefore).isEqualTo(10_000 + 40_000);
+        assertThat(ledger.balance(Accounts.bankCash("INR").code()) - bankBefore).isEqualTo(10_000 + 40_000);
     }
 
     @Test
@@ -79,12 +79,12 @@ class ReconciliationTest extends AbstractIntegrationTest {
                 .defaultMode("PSP_B", com.ledgerswitch.support.FakePspClient.Mode.DECLINE);
         Response p = createPayment(15_000);
         psp.settlement(List.of(row(p, 15_000)));
-        long bankBefore = ledger.balance(Accounts.BANK_CASH);
+        long bankBefore = ledger.balance(Accounts.bankCash("INR").code());
 
         recon.run("PSP_C", TODAY);
         recon.run("PSP_C", TODAY);
 
-        assertThat(ledger.balance(Accounts.BANK_CASH) - bankBefore).isEqualTo(15_000);
+        assertThat(ledger.balance(Accounts.bankCash("INR").code()) - bankBefore).isEqualTo(15_000);
     }
 
     @Test

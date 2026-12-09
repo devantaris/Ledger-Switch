@@ -48,10 +48,12 @@ public class AdminController {
     private final ReconciliationService recon;
     private final UnknownResolver resolver;
     private final PspProperties psps;
+    private final OverviewService overview;
 
     public AdminController(PaymentRepository payments, AttemptRepository attempts, RefundRepository refunds,
                            LedgerService ledger, LedgerInvariantChecker invariants, Router router,
-                           ReconciliationService recon, UnknownResolver resolver, PspProperties psps) {
+                           ReconciliationService recon, UnknownResolver resolver, PspProperties psps,
+                           OverviewService overview) {
         this.payments = payments;
         this.attempts = attempts;
         this.refunds = refunds;
@@ -61,6 +63,7 @@ public class AdminController {
         this.recon = recon;
         this.resolver = resolver;
         this.psps = psps;
+        this.overview = overview;
     }
 
     // ---- payments
@@ -68,9 +71,26 @@ public class AdminController {
     @GetMapping("/payments")
     public List<PaymentView> payments(@RequestParam(required = false) PaymentStatus status,
                                       @RequestParam(required = false) UUID merchantId,
+                                      @RequestParam(required = false) String q,
+                                      @RequestParam(required = false)
+                                      @org.springframework.format.annotation.DateTimeFormat(
+                                              iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE_TIME)
+                                      java.time.OffsetDateTime before,
                                       @RequestParam(defaultValue = "50") int limit) {
-        return payments.list(merchantId, status, Math.min(limit, 500)).stream()
+        return payments.search(merchantId, status, q, before, Math.max(1, Math.min(limit, 500))).stream()
                 .map(p -> PaymentView.of(p, null)).toList();
+    }
+
+    @GetMapping("/payments/counts")
+    public java.util.Map<String, Long> paymentCounts() {
+        return payments.countsByStatus();
+    }
+
+    /** Everything the console's first screen needs, in one request. */
+    @GetMapping("/overview")
+    public OverviewService.Overview overview(@RequestParam(defaultValue = "15") int minutes,
+                                             @RequestParam(defaultValue = "15") int bucketSeconds) {
+        return overview.overview(Math.max(1, Math.min(minutes, 240)), Math.max(5, Math.min(bucketSeconds, 600)));
     }
 
     public record PaymentDetail(PaymentView payment, List<RefundView> refunds, List<LedgerService.PostingView> ledger) {
@@ -159,11 +179,24 @@ public class AdminController {
         return recon.recentRuns(Math.min(limit, 200));
     }
 
+    /**
+     * A run and one page of its items, filtered and counted on the server. By default only the breaks
+     * (items that are not plainly matched); {@code total} is the count for the filter, not for the page.
+     */
     @GetMapping("/recon/runs/{id}")
-    public Map<String, Object> reconRun(@PathVariable UUID id) {
+    public Map<String, Object> reconRun(@PathVariable UUID id,
+                                        @RequestParam(required = false) ReconciliationService.Bucket bucket,
+                                        @RequestParam(defaultValue = "false") boolean includeMatched,
+                                        @RequestParam(defaultValue = "0") int offset,
+                                        @RequestParam(defaultValue = "200") int limit) {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("run", recon.summary(id).orElseThrow(() -> ApiException.notFound("recon run")));
-        m.put("items", recon.items(id));
+        ReconciliationService.ItemsPage page = recon.itemsPage(id, bucket == null ? null : bucket.name(),
+                includeMatched, Math.max(0, offset), Math.max(1, Math.min(limit, 1000)));
+        m.put("items", page.items());
+        m.put("total", page.total());
+        m.put("offset", page.offset());
+        m.put("limit", page.limit());
         return m;
     }
 }

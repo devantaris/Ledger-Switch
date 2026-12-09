@@ -32,7 +32,7 @@ class PaymentFlowTest extends AbstractIntegrationTest {
     @Test
     void captured_payment_is_recorded_in_the_ledger_with_fee() {
         long merchantBefore = ledger.balance(Accounts.merchantPayable(MERCHANT, "INR").code());
-        long feesBefore = ledger.balance(Accounts.PLATFORM_FEE_REVENUE);
+        long feesBefore = ledger.balance(Accounts.feeRevenue("INR").code());
 
         Response r = createPayment(100_000);
 
@@ -41,8 +41,20 @@ class PaymentFlowTest extends AbstractIntegrationTest {
         assertThat(r.text("psp")).isEqualTo("PSP_A");
         assertThat(r.body().get("fee_amount").asLong()).isEqualTo(2_000);
         assertThat(ledger.balance(Accounts.merchantPayable(MERCHANT, "INR").code()) - merchantBefore).isEqualTo(-98_000);
-        assertThat(ledger.balance(Accounts.PLATFORM_FEE_REVENUE) - feesBefore).isEqualTo(-2_000);
+        assertThat(ledger.balance(Accounts.feeRevenue("INR").code()) - feesBefore).isEqualTo(-2_000);
         assertThat(ledger.postingsForPayment(r.id())).hasSize(3);
+    }
+
+    /** Regression: account codes once ignored currency, so a non-INR capture hit the INR account and rolled back. */
+    @Test
+    void payments_in_another_currency_post_to_that_currencys_accounts() {
+        Response r = post("/v1/payments", UUID.randomUUID().toString(), Map.of("amount", 5_000, "currency", "USD"));
+
+        assertThat(r.text("status")).isEqualTo("CAPTURED");
+        assertThat(ledger.postingsForPayment(r.id())).allSatisfy(l -> {
+            assertThat(l.currency()).isEqualTo("USD");
+            assertThat(l.account()).endsWith("_USD");
+        });
     }
 
     @Test
