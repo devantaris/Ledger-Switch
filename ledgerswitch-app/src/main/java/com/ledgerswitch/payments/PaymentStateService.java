@@ -110,6 +110,13 @@ public class PaymentStateService {
     @Transactional
     public Applied attemptApproved(UUID attemptId, String pspReference, boolean captured, Integer latencyMs) {
         PaymentAttempt attempt = attempts.find(attemptId).orElseThrow();
+        if (attempt.status() == AttemptStatus.DECLINED || attempt.status() == AttemptStatus.NOT_SENT) {
+            // We already acted on a definitive "no" (and may have failed over). A contradicting "yes"
+            // from the PSP must not silently create a second successful charge on this payment.
+            log.error("PSP {} approved attempt {} which was recorded as {} — needs review",
+                    attempt.psp(), attemptId, attempt.status());
+            return Applied.NEEDS_REVIEW;
+        }
         AttemptStatus target = captured ? AttemptStatus.CAPTURED : AttemptStatus.AUTHORIZED;
         List<AttemptStatus> from = captured
                 ? List.of(AttemptStatus.PENDING, AttemptStatus.UNKNOWN, AttemptStatus.AUTHORIZED)

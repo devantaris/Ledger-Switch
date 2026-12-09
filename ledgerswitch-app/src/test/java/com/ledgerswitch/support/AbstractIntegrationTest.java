@@ -55,7 +55,7 @@ public abstract class AbstractIntegrationTest {
         assertThat(invariantChecker.check()).as("ledger invariants").isEmpty();
     }
 
-    protected record Response(int status, JsonNode body, HttpHeaders headers) {
+    public record Response(int status, JsonNode body, HttpHeaders headers) {
         public String text(String field) {
             JsonNode n = body.get(field);
             return n == null || n.isNull() ? null : n.asText();
