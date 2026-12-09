@@ -86,6 +86,21 @@ public class PaymentRepository {
         return spec.query(PaymentRepository::map).list();
     }
 
+    /**
+     * Auto-capture payments that were authorized but never captured (e.g. the capture call timed out,
+     * or only the "authorized" webhook arrived). The resolver finishes them.
+     */
+    public List<UUID> stuckAutoCapture(java.time.Duration olderThan, int limit) {
+        return jdbc.sql("""
+                SELECT id FROM payments
+                 WHERE status = 'AUTHORIZED' AND capture_mode = 'AUTOMATIC'
+                   AND updated_at <= now() - make_interval(secs => :secs)
+                 ORDER BY updated_at LIMIT :limit
+                """)
+                .param("secs", olderThan.toMillis() / 1000.0).param("limit", limit)
+                .query(UUID.class).list();
+    }
+
     /** Payments captured through a PSP within [from, to), for reconciliation. */
     public List<Payment> capturedBetween(String psp, OffsetDateTime from, OffsetDateTime to) {
         return jdbc.sql("""

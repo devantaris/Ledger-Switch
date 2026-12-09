@@ -176,6 +176,7 @@ public class ReconciliationService {
         if (a.status() == AttemptStatus.UNKNOWN || a.status() == AttemptStatus.PENDING) {
             resolver.resolveAttempt(a);
         }
+        resolver.completeAutoCapture(a.paymentId());
         return payments.find(a.paymentId())
                 .filter(p -> p.status().isCaptured() && row.pspReference().equals(p.pspReference()));
     }

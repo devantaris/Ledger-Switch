@@ -55,6 +55,17 @@ public class FakePspClient implements PspClient {
         settlementOverride = null;
     }
 
+    /** Forget scripted behaviour but keep the PSP's record of charges and refunds. */
+    public void clearScripts() {
+        scripted.clear();
+        defaults.clear();
+        refundScript.clear();
+    }
+
+    public java.util.Collection<RefundRec> allRefunds() {
+        return refunds.values();
+    }
+
     /** Next calls to {@code psp} behave as given, in order; afterwards the default applies. */
     public FakePspClient script(String psp, Mode... modes) {
         scripted.computeIfAbsent(psp, p -> new ConcurrentLinkedDeque<>()).addAll(List.of(modes));

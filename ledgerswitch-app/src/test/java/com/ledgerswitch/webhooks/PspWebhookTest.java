@@ -88,6 +88,23 @@ class PspWebhookTest extends AbstractIntegrationTest {
         assertThat(get("/v1/payments/" + p.id()).text("status")).isEqualTo("CAPTURED");
     }
 
+    /** Regression found by the property test: "authorized" arrives, "captured" is lost. */
+    @Test
+    void auto_capture_payment_left_authorized_by_a_webhook_is_completed_by_the_resolver() throws Exception {
+        psp.script("PSP_A", TIMEOUT_CHARGED);
+        Response p = createPayment(4_000);
+
+        assertThat(outcome(send("PSP_A", event("charge.authorized", onlyCharge()), null))).isEqualTo("CHANGED");
+        assertThat(get("/v1/payments/" + p.id()).text("status")).isEqualTo("AUTHORIZED");
+
+        resolver.resolveDue();
+
+        assertThat(get("/v1/payments/" + p.id()).text("status")).isEqualTo("CAPTURED");
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    com.ledgerswitch.payments.UnknownResolver resolver;
+
     @Test
     void decline_webhook_fails_an_unknown_payment() throws Exception {
         psp.script("PSP_A", TIMEOUT_NOT_CHARGED);

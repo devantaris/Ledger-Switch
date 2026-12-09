@@ -5,6 +5,7 @@ import com.ledgerswitch.psp.PspLookup;
 import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -55,7 +56,26 @@ public class UnknownResolver {
         due.forEach(this::resolveAttempt);
         List<Refund> dueRefunds = refunds.leaseDueUnknown(50, LEASE);
         dueRefunds.forEach(this::resolveRefund);
-        return due.size() + dueRefunds.size();
+        List<UUID> stuck = payments.stuckAutoCapture(props.firstPollDelay(), 50);
+        stuck.forEach(this::completeAutoCapture);
+        return due.size() + dueRefunds.size() + stuck.size();
+    }
+
+    /**
+     * Finishes an AUTOMATIC-capture payment left in AUTHORIZED. PSP capture is idempotent per charge,
+     * so this is safe even if the PSP already captured (it just confirms it).
+     */
+    public void completeAutoCapture(UUID paymentId) {
+        Payment p = payments.get(paymentId);
+        if (p.captureMode() != CaptureMode.AUTOMATIC || p.status() != PaymentStatus.AUTHORIZED) {
+            return;
+        }
+        try {
+            processor.capture(paymentId);
+            log.info("Completed auto-capture of {}", paymentId);
+        } catch (RuntimeException e) {
+            log.warn("Auto-capture of {} still pending: {}", paymentId, e.getMessage());
+        }
     }
 
     public void resolveAttempt(PaymentAttempt a) {
@@ -66,14 +86,7 @@ public class UnknownResolver {
                     case "CAPTURED" -> state.attemptApproved(a.id(), f.pspReference(), true, null);
                     case "AUTHORIZED" -> {
                         state.attemptApproved(a.id(), f.pspReference(), false, null);
-                        Payment p = payments.get(a.paymentId());
-                        if (p.captureMode() == CaptureMode.AUTOMATIC && p.status() == PaymentStatus.AUTHORIZED) {
-                            try {
-                                processor.capture(p.id());
-                            } catch (RuntimeException e) {
-                                log.warn("Capture after resolve failed for {}: {}", p.id(), e.getMessage());
-                            }
-                        }
+                        completeAutoCapture(a.paymentId());
                     }
                     default -> state.unknownResolvedAsFailed(a.id(),
                             f.declineCode() != null ? f.declineCode() : f.status());

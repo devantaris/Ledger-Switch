@@ -145,6 +145,10 @@ public class HttpPspClient implements PspClient {
             }
             log.debug("Ambiguous PSP call: {}", e.getMessage());
             return new PspResult.Ambiguous("TIMEOUT_OR_IO");
+        } catch (org.springframework.web.client.RestClientException e) {
+            // e.g. connection closed mid-body: the request was sent, the outcome is unknown.
+            log.debug("Ambiguous PSP call (IO): {}", e.getMessage());
+            return new PspResult.Ambiguous("IO_ERROR");
         } catch (RuntimeException e) {
             log.warn("Unexpected PSP client error", e);
             return new PspResult.Ambiguous("CLIENT_ERROR");
