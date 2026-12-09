@@ -72,7 +72,7 @@ docker compose --profile apps --profile observability up -d --build
 
 | URL | What |
 |---|---|
-| http://localhost:8080/dashboard.html | Ops console: live balance proof, PSP health and traffic shifts, stuck payments, payment drill-down with journals, trial balance, recon breaks |
+| http://localhost:8080/dashboard.html | Ops console: live balance proof, PSP health and traffic shifts, live activity, stuck payments, payment drill-down with journals, trial balance, recon breaks. Press Ctrl/⌘ K for the command palette |
 | http://localhost:3000/d/ledgerswitch | Grafana dashboard (traffic share per PSP, latency, breakers, outbox lag) |
 | http://localhost:16686 | Jaeger traces |
 | http://localhost:8081/admin/psps | Mock PSP failure knobs |
@@ -133,7 +133,7 @@ Each journal sums to zero; the database refuses to commit one that does not.
 
 **Reconciliation.** Classification (which may call the PSP status API) runs outside transactions. Writes go in 500-row batches. Matched rows post a SETTLEMENT journal (bank cash up, PSP receivable down), exactly once even if the day is re-run. Amount mismatches are flagged, never auto-"fixed".
 
-More detail in [docs/DECISIONS.md](docs/DECISIONS.md).
+More detail in [docs/DECISIONS.md](docs/DECISIONS.md). To learn the payments concepts behind this code phase by phase, with exercises, see [docs/LEARNING_ROADMAP.md](docs/LEARNING_ROADMAP.md).
 
 ---
 

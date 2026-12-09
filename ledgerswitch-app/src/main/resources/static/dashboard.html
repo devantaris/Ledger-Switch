@@ -5,201 +5,253 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>LedgerSwitch Ops</title>
 <meta name="description" content="Operations console for the LedgerSwitch payment switch: routing health, stuck payments, ledger balance and reconciliation.">
-<meta name="theme-color" content="#123d30">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='4' fill='%23123d30'/%3E%3Cpath d='M9 11h14M9 16h14M9 21h9' stroke='%23eaf3ee' stroke-width='2.4' stroke-linecap='round'/%3E%3C/svg%3E">
+<meta name="theme-color" content="#0a0f0d" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#f3f5f1" media="(prefers-color-scheme: light)">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230a0f0d'/%3E%3Cpath d='M9 12h14M9 20h14' stroke='%235ee6ad' stroke-width='2.6' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="preload" href="fonts/SchibstedGrotesk.woff2" as="font" type="font/woff2" crossorigin>
 <style>
-/* ------------------------------------------------------------------ tokens
-   World: the accountant's green columnar ledger pad. It lends type, palette, density and one move
-   (the live balance proof in the shell). One radius, one type scale (12 / 14 / 16 / 22). */
+/* =====================================================================
+   "Night ledger": a dark-first ops console for the person paged at 2 a.m.
+   Type: Schibsted Grotesk (a newspaper grotesk with tabular figures) + JetBrains Mono for identifiers.
+   Signal: phosphor mint means "proven balanced"; amber means "unknown"; coral means "wrong".
+   Motion (Emil Kowalski): crisp custom ease-out, press at .97, nothing animates on keyboard actions.
+   ===================================================================== */
+@font-face { font-family: "Schibsted Grotesk"; font-style: normal; font-weight: 400 900; font-display: swap;
+  src: url("fonts/SchibstedGrotesk.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: "Schibsted Grotesk"; font-style: normal; font-weight: 400 900; font-display: swap;
+  src: url("fonts/SchibstedGrotesk-ext.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+1E00-1E9F, U+20A0-20AB, U+20AD-20C4, U+2113, U+A720-A7FF; }
+@font-face { font-family: "JetBrains Mono"; font-style: normal; font-weight: 400 700; font-display: swap; src: url("fonts/JetBrainsMono.woff2") format("woff2"); }
+
 :root {
-  color-scheme: light;
-  --font: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
-  --mono: ui-monospace, "Cascadia Mono", "SF Mono", Consolas, "Liberation Mono", monospace;
-  --r: 4px;
-  --t-s: 12px; --t-m: 14px; --t-l: 16px; --t-xl: 22px;
+  color-scheme: dark;
+  --font: "Schibsted Grotesk", "Segoe UI", system-ui, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, Consolas, monospace;
+  --r: 6px; --r-s: 4px;
+  --t-xs: 12px; --t-s: 13px; --t-m: 14px; --t-l: 17px; --t-xl: 24px; --t-xxl: 30px;
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
 
-  --ground: #edf2ee;
-  --panel: #ffffff;
-  --panel-2: #eef4f0;
-  --line: #d9e3dc;
-  --line-strong: #bfcdc4;
-  --ink: #14201a;
-  --ink-2: #43534b;
-  --ink-3: #56665e;
-
-  --shell: #123d30; --shell-2: #0f3428; --shell-ink: #eaf3ee; --shell-ink-2: #b2cfc1; --shell-line: #2a5b4c;
-  --accent: #1a6b50; --accent-ink: #ffffff; --accent-soft: #dff0e7; --focus: #1a6b50; --sel: #cfe7dc;
-
-  --good: #17803a;  --good-bg: #e2f2e6;
-  --warn: #855600;  --warn-bg: #fbefd4;
-  --crit: #bd2a30;  --crit-bg: #fae6e6;
-  --info: #285ca3;  --info-bg: #e6eef8;
-  --neutral-bg: #e9efeb;
-
-  /* PSP identity, fixed per PSP (dataviz validate_palette: light vs #fff, dark vs #151e1a) */
-  --s1: #257de0; --s2: #f47230; --s3: #00b894; --s4: #f2a600;
-  --grid: #e3ebe6;
-  --shadow: 0 12px 32px -8px rgba(10, 30, 22, .28), 0 2px 6px rgba(10, 30, 22, .10);
+  --ground: #0a0f0d; --grid: rgba(150, 230, 190, .035); --glow: rgba(94, 230, 173, .07);
+  --panel: #101715; --panel-2: #141d1a; --raised: #18231f;
+  --line: #1f2b26; --line-strong: #2d3c35;
+  --ink: #e9f0eb; --ink-2: #a9b8af; --ink-3: #8b9b92;
+  --signal: #5ee6ad; --signal-ink: #03140c; --signal-soft: rgba(94, 230, 173, .12);
+  --focus: #7ff0c0; --sel: rgba(94, 230, 173, .28);
+  --good: #66d995; --good-bg: rgba(102, 217, 149, .12);
+  --warn: #f3bb57; --warn-bg: rgba(243, 187, 87, .13);
+  --crit: #ff8a7a; --crit-bg: rgba(255, 138, 122, .13);
+  --info: #8fb8ff; --info-bg: rgba(143, 184, 255, .12);
+  --neutral-bg: rgba(169, 184, 175, .1);
+  /* PSP identity, fixed per PSP (dataviz validator: dark vs #151e1a, light vs #fff) */
+  --s1: #338ced; --s2: #e76624; --s3: #00a888; --s4: #d28e05;
+  --chart-grid: #1b2622;
+  --shadow: 0 24px 48px -12px rgba(0, 0, 0, .65), 0 0 0 1px rgba(255, 255, 255, .03);
   --stick: 0px;
 }
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    color-scheme: dark;
-    --ground: #0d1411; --panel: #141c18; --panel-2: #17231d; --line: #24302a; --line-strong: #33433b;
-    --ink: #e4ebe7; --ink-2: #aebcb4; --ink-3: #95a49b;
-    --shell: #0b241b; --shell-2: #081d15; --shell-ink: #e4efe9; --shell-ink-2: #93b6a5; --shell-line: #1e4537;
-    --accent: #4cc59a; --accent-ink: #052016; --accent-soft: #163428; --focus: #63d6ab; --sel: #24493b;
-    --good: #62d18c; --good-bg: #12301f; --warn: #f1b74e; --warn-bg: #36290c; --crit: #ff8080; --crit-bg: #3b1718;
-    --info: #8cb6f8; --info-bg: #16263f; --neutral-bg: #1c2621;
-    --s1: #338ced; --s2: #e76624; --s3: #00a888; --s4: #d28e05;
-    --grid: #212c27;
-    --shadow: 0 12px 32px -8px rgba(0, 0, 0, .6), 0 2px 6px rgba(0, 0, 0, .4);
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) {
+    color-scheme: light;
+    --ground: #f3f5f1; --grid: rgba(20, 70, 45, .05); --glow: rgba(13, 122, 82, .06);
+    --panel: #ffffff; --panel-2: #f3f7f4; --raised: #ffffff;
+    --line: #dde5df; --line-strong: #c3d0c7;
+    --ink: #0f1713; --ink-2: #3f4d45; --ink-3: #56655c;
+    --signal: #0b7a51; --signal-ink: #ffffff; --signal-soft: rgba(11, 122, 81, .1);
+    --focus: #0b7a51; --sel: rgba(11, 122, 81, .18);
+    --good: #13783a; --good-bg: #e3f3e8; --warn: #845500; --warn-bg: #fbefd3; --crit: #b9282e; --crit-bg: #fbe7e6;
+    --info: #2659a2; --info-bg: #e7eef9; --neutral-bg: #edf1ee;
+    --s1: #257de0; --s2: #f47230; --s3: #00b894; --s4: #f2a600;
+    --chart-grid: #e8eee9;
+    --shadow: 0 24px 48px -16px rgba(16, 40, 28, .28), 0 0 0 1px rgba(16, 40, 28, .05);
   }
 }
-:root[data-theme="dark"] {
-  color-scheme: dark;
-  --ground: #0d1411; --panel: #141c18; --panel-2: #17231d; --line: #24302a; --line-strong: #33433b;
-  --ink: #e4ebe7; --ink-2: #aebcb4; --ink-3: #95a49b;
-  --shell: #0b241b; --shell-2: #081d15; --shell-ink: #e4efe9; --shell-ink-2: #93b6a5; --shell-line: #1e4537;
-  --accent: #4cc59a; --accent-ink: #052016; --accent-soft: #163428; --focus: #63d6ab; --sel: #24493b;
-  --good: #62d18c; --good-bg: #12301f; --warn: #f1b74e; --warn-bg: #36290c; --crit: #ff8080; --crit-bg: #3b1718;
-  --info: #8cb6f8; --info-bg: #16263f; --neutral-bg: #1c2621;
-  --s1: #338ced; --s2: #e76624; --s3: #00a888; --s4: #d28e05;
-  --grid: #212c27;
-  --shadow: 0 12px 32px -8px rgba(0, 0, 0, .6), 0 2px 6px rgba(0, 0, 0, .4);
+:root[data-theme="light"] {
+  color-scheme: light;
+  --ground: #f3f5f1; --grid: rgba(20, 70, 45, .05); --glow: rgba(13, 122, 82, .06);
+  --panel: #ffffff; --panel-2: #f3f7f4; --raised: #ffffff;
+  --line: #dde5df; --line-strong: #c3d0c7;
+  --ink: #0f1713; --ink-2: #3f4d45; --ink-3: #56655c;
+  --signal: #0b7a51; --signal-ink: #ffffff; --signal-soft: rgba(11, 122, 81, .1);
+  --focus: #0b7a51; --sel: rgba(11, 122, 81, .18);
+  --good: #13783a; --good-bg: #e3f3e8; --warn: #845500; --warn-bg: #fbefd3; --crit: #b9282e; --crit-bg: #fbe7e6;
+  --info: #2659a2; --info-bg: #e7eef9; --neutral-bg: #edf1ee;
+  --s1: #257de0; --s2: #f47230; --s3: #00b894; --s4: #f2a600;
+  --chart-grid: #e8eee9;
+  --shadow: 0 24px 48px -16px rgba(16, 40, 28, .28), 0 0 0 1px rgba(16, 40, 28, .05);
 }
 
 /* ------------------------------------------------------------------ base */
 *, *::before, *::after { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
-body { margin: 0; background: var(--ground); color: var(--ink); font: var(--t-m)/1.45 var(--font);
-  font-variant-numeric: tabular-nums; scrollbar-color: var(--line-strong) transparent; }
+@media (pointer: fine) { html { overscroll-behavior: none; } }
+body {
+  margin: 0; color: var(--ink); font: var(--t-m)/1.45 var(--font); min-height: 100vh;
+  background-color: var(--ground);
+  /* atmosphere: a faint ledger grid and one cool glow where the eye starts */
+  background-image:
+    radial-gradient(900px 420px at 12% -8%, var(--glow), transparent 70%),
+    linear-gradient(var(--grid) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+  background-size: auto, 28px 28px, 28px 28px;
+  background-attachment: fixed;
+  scrollbar-color: var(--line-strong) transparent;
+  -webkit-tap-highlight-color: transparent;
+}
 ::selection { background: var(--sel); color: var(--ink); }
-a { color: var(--accent); text-underline-offset: 3px; }
-:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: var(--r); }
-.shell :focus-visible { outline-color: var(--shell-ink); }
+a { color: var(--signal); text-underline-offset: 3px; }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: var(--r-s); }
 button, input, select { font: inherit; color: inherit; }
-h1, h2, h3 { margin: 0; font-weight: 600; letter-spacing: -0.005em; }
-h2 { font-size: var(--t-l); }
+button { touch-action: manipulation; }
+h1, h2, h3 { margin: 0; font-weight: 650; letter-spacing: -0.01em; text-wrap: balance; }
+h2 { font-size: var(--t-l); scroll-margin-top: calc(var(--stick) + 16px); }
 h3 { font-size: var(--t-m); }
-.mono { font-family: var(--mono); font-size: var(--t-s); }
+.mono { font-family: var(--mono); font-size: var(--t-xs); letter-spacing: -0.01em; }
 .muted { color: var(--ink-3); }
-.small { font-size: var(--t-s); }
+.small { font-size: var(--t-xs); }
+/* tabular figures only where numbers must line up: Schibsted's tnum also widens commas and full stops in prose */
+td, th, time, .num, .fact dd, .proof-eq, .amount, .amt, .count, .chip .n, .tip, .legend-item b, .chart text, .kv dd { font-variant-numeric: tabular-nums; }
 .num { text-align: right; white-space: nowrap; }
 .nw { white-space: nowrap; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 [hidden] { display: none !important; }
-.icon { width: 16px; height: 16px; flex: none; stroke: currentColor; fill: none; stroke-width: 1.8;
-  stroke-linecap: round; stroke-linejoin: round; vertical-align: -3px; }
-.skip { position: absolute; left: 12px; top: -48px; z-index: 50; background: var(--panel); color: var(--ink);
-  padding: 8px 12px; border-radius: var(--r); box-shadow: var(--shadow); }
+.icon { width: 16px; height: 16px; flex: none; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; vertical-align: -3px; }
+.skip { position: absolute; left: 12px; top: -48px; z-index: 80; background: var(--panel); color: var(--ink); padding: 8px 12px; border-radius: var(--r); box-shadow: var(--shadow); }
 .skip:focus { top: 8px; }
+.kbd { font-family: var(--mono); font-size: 11px; line-height: 18px; min-width: 20px; text-align: center; border: 1px solid var(--line-strong); border-bottom-width: 2px; border-radius: var(--r-s); padding: 0 5px; color: var(--ink-2); background: var(--panel-2); }
 
 /* ------------------------------------------------------------------ shell */
-.shell { position: sticky; top: 0; z-index: 20; background: var(--shell); color: var(--shell-ink); }
-.shell-row { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; max-width: 1440px; margin: 0 auto; padding: 10px 24px; }
-.brand { display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: var(--t-l); white-space: nowrap; }
-.brand svg { width: 22px; height: 22px; }
-.env { font-size: var(--t-s); font-weight: 600; letter-spacing: .02em; text-transform: uppercase;
-  border: 1px solid var(--shell-line); color: var(--shell-ink-2); padding: 0 7px; border-radius: var(--r); }
+.shell { position: sticky; top: 0; z-index: 20; background: color-mix(in srgb, var(--ground) 82%, transparent);
+  backdrop-filter: saturate(140%) blur(12px); -webkit-backdrop-filter: saturate(140%) blur(12px); border-bottom: 1px solid var(--line); }
+.shell-row { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; max-width: 1480px; margin: 0 auto; padding: 10px 24px; }
+.brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: var(--t-l); letter-spacing: -0.02em; white-space: nowrap; }
+.mark { width: 26px; height: 26px; border-radius: 7px; background: var(--signal); display: grid; place-items: center; }
+.mark svg { width: 16px; height: 16px; stroke: var(--signal-ink); stroke-width: 2.6; }
+.env { font: 600 11px/18px var(--mono); letter-spacing: .04em; text-transform: uppercase; color: var(--ink-3); border: 1px solid var(--line-strong); padding: 0 6px; border-radius: var(--r-s); }
 
 /* the signature: the books prove they balance, live */
-.proof { display: flex; align-items: center; gap: 12px; flex: 1 1 520px; min-width: 0; background: var(--shell-2);
-  border: 1px solid var(--shell-line); border-radius: var(--r); padding: 6px 12px; color: inherit; text-align: left; cursor: pointer;
-  transition: border-color .18s ease-out, background-color .18s ease-out; }
-.proof:hover { border-color: var(--shell-ink-2); }
-.proof-state { display: flex; align-items: center; gap: 6px; font-weight: 600; white-space: nowrap; }
+.proof { position: relative; overflow: hidden; display: flex; align-items: center; gap: 12px; flex: 1 1 520px; min-width: 0;
+  background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); padding: 6px 12px; text-align: left; cursor: pointer;
+  transition: border-color 150ms ease, background-color 150ms ease, transform 160ms var(--ease-out); }
+.proof-state { display: flex; align-items: center; gap: 6px; font-weight: 650; white-space: nowrap; }
 .proof-state .icon { width: 18px; height: 18px; }
-.proof[data-state="ok"] .proof-state { color: #8be0b4; }
-.proof[data-state="bad"] { background: #4a1416; border-color: #b8484c; }
-.proof[data-state="bad"] .proof-state { color: #ffd1d1; }
-.proof[data-state="stale"] .proof-state { color: var(--shell-ink-2); }
-.proof[data-state="stale"] .proof-eq b { color: var(--shell-ink-2); font-weight: 500; }
-.proof-eq { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; min-width: 0; }
-.proof-eq b { font-weight: 600; }
-.proof-eq .side { color: var(--shell-ink-2); font-size: var(--t-s); margin-right: 2px; }
-.proof-eq .op { font-size: var(--t-l); font-weight: 600; padding: 0 2px; }
-.proof-meta { margin-left: auto; color: var(--shell-ink-2); font-size: var(--t-s); white-space: nowrap; }
-.live { display: flex; align-items: center; gap: 8px; margin-left: auto; font-size: var(--t-s); color: var(--shell-ink-2); white-space: nowrap; }
-.dot { width: 8px; height: 8px; border-radius: 50%; background: #8be0b4; flex: none; }
-.live[data-state="stale"] .dot { background: #f1b74e; }
-.live[data-state="down"] .dot { background: #ff8080; }
-.live[data-state="paused"] .dot { background: var(--shell-ink-2); }
-.shell-btn { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 4px 10px; border: 1px solid var(--shell-line);
-  background: transparent; color: var(--shell-ink); border-radius: var(--r); cursor: pointer; transition: background-color .15s ease-out; }
-.shell-btn:hover { background: var(--shell-2); }
+.proof[data-state="ok"] .proof-state { color: var(--signal); }
+.proof[data-state="bad"] { background: var(--crit-bg); border-color: var(--crit); }
+.proof[data-state="bad"] .proof-state { color: var(--crit); }
+.proof[data-state="stale"] .proof-state, .proof[data-state="stale"] .proof-eq b { color: var(--ink-3); }
+.proof-eq { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.proof-eq b { font-weight: 650; }
+.proof-eq .side { color: var(--ink-3); font-size: var(--t-xs); margin-right: 3px; }
+.proof-eq .op { font-size: var(--t-l); font-weight: 700; color: var(--signal); }
+.proof[data-state="bad"] .proof-eq .op { color: var(--crit); }
+.proof[data-state="stale"] .proof-eq .op { color: var(--ink-3); }
+.proof-meta { margin-left: auto; color: var(--ink-3); font-size: var(--t-xs); text-align: right; flex: 0 1 auto; min-width: 0; }
+@media (max-width: 1599px) { .wide-only { display: none; } }
+/* each time the invariants are re-proven, one thin line sweeps the proof: a state change, not decoration */
+.proof::after { content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(90deg, transparent, var(--signal-soft) 45%, var(--signal-soft) 55%, transparent); transform: translateX(-100%); }
+.proof.verified::after { transition: transform 900ms var(--ease-in-out); transform: translateX(100%); }
+.cmdk { display: inline-flex; align-items: center; gap: 8px; min-height: 34px; padding: 4px 8px 4px 10px; border: 1px solid var(--line); border-radius: var(--r);
+  background: var(--panel); color: var(--ink-3); cursor: pointer; transition: border-color 150ms ease, transform 160ms var(--ease-out); white-space: nowrap; }
+.live { display: flex; align-items: center; gap: 8px; margin-left: auto; font-size: var(--t-xs); color: var(--ink-3); white-space: nowrap; }
+.dot { position: relative; width: 8px; height: 8px; border-radius: 50%; background: var(--signal); flex: none; }
+.live[data-state="ok"] .dot::after { content: ""; position: absolute; inset: -4px; border-radius: 50%; border: 1px solid var(--signal); opacity: 0; animation: ping 2.4s var(--ease-out) 3; }
+@keyframes ping { 0% { transform: scale(.6); opacity: .7; } 100% { transform: scale(1.6); opacity: 0; } }
+.live[data-state="stale"] .dot { background: var(--warn); }
+.live[data-state="down"] .dot { background: var(--crit); }
+.live[data-state="paused"] .dot { background: var(--ink-3); }
+.icon-btn { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border: 1px solid transparent; border-radius: var(--r);
+  background: transparent; color: var(--ink-2); cursor: pointer; transition: background-color 150ms ease, color 150ms ease, transform 160ms var(--ease-out); }
+.icon-btn.bordered { border-color: var(--line); background: var(--panel); }
+.icon-btn[disabled] { opacity: .35; cursor: default; }
 
-.tabs { background: var(--panel); border-bottom: 1px solid var(--line); position: sticky; z-index: 19; }
-.tabs-row { display: flex; gap: 4px; max-width: 1440px; margin: 0 auto; padding: 0 24px; overflow-x: auto; scrollbar-width: none; }
-.tab { position: relative; display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 12px; border: 0; background: none;
-  color: var(--ink-2); cursor: pointer; white-space: nowrap; font-weight: 500; transition: color .15s ease-out; }
-.tab:hover { color: var(--ink); }
+.tabs { position: sticky; z-index: 19; background: color-mix(in srgb, var(--ground) 88%, transparent); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); border-bottom: 1px solid var(--line); }
+.tabs-row { position: relative; display: flex; gap: 2px; max-width: 1480px; margin: 0 auto; padding: 0 20px; overflow-x: auto; scrollbar-width: none; }
+.tab { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 12px; border: 0; background: none; color: var(--ink-3);
+  cursor: pointer; white-space: nowrap; font-weight: 550; transition: color 150ms ease; }
 .tab[aria-selected="true"] { color: var(--ink); }
-.tab[aria-selected="true"]::after { content: ""; position: absolute; left: 8px; right: 8px; bottom: -1px; height: 2px; background: var(--accent); }
+.tab-ink { position: absolute; left: 0; bottom: -1px; width: 100px; height: 2px; background: var(--signal); transform-origin: left; pointer-events: none;
+  transition: transform 260ms var(--ease-in-out); }
+.tab-ink.instant { transition: none; }
 .lbl-short { display: none; }
-.count { font-size: var(--t-s); font-weight: 600; min-width: 20px; padding: 0 6px; border-radius: var(--r); text-align: center;
-  background: var(--neutral-bg); color: var(--ink-2); }
+.count { font-size: 11px; font-weight: 650; min-width: 20px; padding: 0 6px; line-height: 18px; border-radius: 9px; text-align: center; background: var(--neutral-bg); color: var(--ink-2); }
 .count.warn { background: var(--warn-bg); color: var(--warn); }
 .count.crit { background: var(--crit-bg); color: var(--crit); }
 
-.banner { display: flex; align-items: center; gap: 10px; max-width: 1440px; margin: 12px auto 0; padding: 10px 14px;
-  border: 1px solid var(--crit); background: var(--crit-bg); color: var(--crit); border-radius: var(--r); width: calc(100% - 48px); }
+.banner { display: flex; align-items: center; gap: 10px; max-width: 1432px; margin: 14px auto 0; padding: 10px 14px; width: calc(100% - 48px);
+  border: 1px solid var(--crit); background: var(--crit-bg); color: var(--crit); border-radius: var(--r); }
 
 /* ------------------------------------------------------------------ layout */
-main { max-width: 1440px; margin: 0 auto; padding: 16px 24px 48px; }
+main { max-width: 1480px; margin: 0 auto; padding: 18px 24px 40px; }
 .view { display: grid; gap: 16px; }
-.cols { display: grid; gap: 16px; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); align-items: start; }
+.cols { display: grid; gap: 16px; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); align-items: start; }
+.col-stack { display: grid; gap: 16px; min-width: 0; }
 .panel { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); min-width: 0; }
 .panel-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 14px 16px 10px; }
-.panel-head .sub { color: var(--ink-3); font-size: var(--t-s); }
+.panel-head .sub { color: var(--ink-3); font-size: var(--t-xs); }
 .panel-head .actions { margin-left: auto; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .panel-body { padding: 0 16px 16px; }
-.panel-foot { padding: 12px 16px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; border-top: 1px solid var(--line); }
+.panel-foot { padding: 12px 16px; display: flex; gap: 10px; flex-wrap: wrap; align-items: center; border-top: 1px solid var(--line); }
+/* one orchestrated entrance on first load only (frontend-design); never on refresh */
+.reveal { animation: rise 420ms var(--ease-out) both; animation-delay: var(--d, 0ms); }
+@keyframes rise { from { opacity: .35; transform: translateY(10px); } }   /* starts visible: content never waits on an animation */
 
-/* window strip: plain facts, one row */
-.strip { display: flex; align-items: stretch; flex-wrap: wrap; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); }
-.strip-lead { display: flex; flex-direction: column; justify-content: center; gap: 4px; padding: 10px 16px; border-right: 1px solid var(--line); }
-.strip-lead label { font-size: var(--t-s); color: var(--ink-3); }
-.fact { display: flex; flex-direction: column; justify-content: center; gap: 2px; padding: 10px 18px; border-right: 1px solid var(--line); min-width: 120px; margin: 0; }
+/* window strip */
+.strip { display: grid; grid-template-columns: auto repeat(5, minmax(0, 1fr)); background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); overflow: hidden; }
+.strip-lead { display: flex; flex-direction: column; justify-content: center; gap: 4px; padding: 12px 16px; border-right: 1px solid var(--line); }
+.strip-lead label { font-size: var(--t-xs); color: var(--ink-3); }
+.fact { display: flex; flex-direction: column; justify-content: center; gap: 2px; padding: 12px 18px; border-right: 1px solid var(--line); margin: 0; min-width: 0; }
 .fact:last-child { border-right: 0; }
-.fact dt { font-size: var(--t-s); color: var(--ink-3); }
-.fact dd { margin: 0; font-size: var(--t-l); font-weight: 600; display: flex; align-items: center; gap: 6px; }
-.fact dd small { font-size: var(--t-s); font-weight: 400; color: var(--ink-3); }
+.fact dt { font-size: var(--t-xs); color: var(--ink-3); }
+.fact dd { margin: 0; font-size: var(--t-xl); font-weight: 650; letter-spacing: -0.025em; display: flex; align-items: baseline; gap: 6px; white-space: nowrap; }
+.fact dd small { font-size: var(--t-xs); font-weight: 450; color: var(--ink-3); letter-spacing: 0; }
 .fact.warn dd { color: var(--warn); }
-.linkish { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; border-radius: var(--r); }
-.linkish:hover { text-decoration: underline; text-underline-offset: 3px; }
+.linkish { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; border-radius: var(--r-s); }
 .linkish:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 
 /* ------------------------------------------------------------------ controls */
-.btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 34px; padding: 6px 12px; border-radius: var(--r);
-  border: 1px solid var(--line-strong); background: var(--panel); color: var(--ink); cursor: pointer; font-weight: 500; white-space: nowrap;
-  transition: background-color .15s ease-out, border-color .15s ease-out, transform .08s ease-out; }
-.btn:hover { background: var(--panel-2); border-color: var(--ink-3); }
-.btn:active { transform: translateY(1px); }
-.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
-.btn.primary:hover { filter: brightness(1.08); }
+.btn { position: relative; overflow: hidden; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 34px; padding: 6px 12px;
+  border-radius: var(--r); border: 1px solid var(--line-strong); background: var(--raised); color: var(--ink); cursor: pointer; font-weight: 550; white-space: nowrap;
+  transition: background-color 150ms ease, border-color 150ms ease, transform 160ms var(--ease-out); }
+.btn.primary { background: var(--signal); border-color: var(--signal); color: var(--signal-ink); }
 .btn.danger { color: var(--crit); }
 .btn.danger.solid { background: var(--crit); border-color: var(--crit); color: #fff; }
+.btn.compact { min-height: 28px; padding: 3px 9px; font-size: var(--t-xs); }
 .btn[disabled], .btn[aria-busy="true"] { opacity: .55; cursor: progress; }
-.btn.compact { min-height: 28px; padding: 3px 8px; font-size: var(--t-s); }
-.select, .input { min-height: 34px; padding: 5px 10px; border: 1px solid var(--line-strong); border-radius: var(--r); background: var(--panel); color: var(--ink); }
-.select:hover, .input:hover { border-color: var(--ink-3); }
+.btn:active:not([disabled]), .icon-btn:active:not([disabled]), .cmdk:active, .proof:active, .chip:active { transform: scale(.97); }
+.select, .input { min-height: 34px; padding: 5px 10px; border: 1px solid var(--line-strong); border-radius: var(--r); background-color: var(--raised); color: var(--ink); }
 .input::placeholder { color: var(--ink-3); }
-.search { position: relative; flex: 1 1 280px; max-width: 460px; }
+.search { position: relative; flex: 1 1 280px; max-width: 480px; }
 .search .icon { position: absolute; left: 10px; top: 9px; color: var(--ink-3); }
 .search .input { width: 100%; padding-left: 34px; }
-.kbd { font-family: var(--mono); font-size: var(--t-s); border: 1px solid var(--line-strong); border-bottom-width: 2px; border-radius: var(--r); padding: 0 4px; color: var(--ink-3); }
 .chips { display: flex; gap: 6px; flex-wrap: wrap; }
-.chip { display: inline-flex; align-items: center; gap: 6px; min-height: 30px; padding: 3px 10px; border: 1px solid var(--line-strong); border-radius: var(--r);
-  background: var(--panel); cursor: pointer; font-size: var(--t-s); color: var(--ink-2); transition: background-color .15s ease-out; }
-.chip:hover { background: var(--panel-2); }
-.chip[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--ink); font-weight: 600; }
-.chip .n { color: var(--ink-3); font-weight: 400; }
+.chip { display: inline-flex; align-items: center; gap: 6px; min-height: 30px; padding: 3px 11px; border: 1px solid var(--line-strong); border-radius: 15px;
+  background: var(--raised); cursor: pointer; font-size: var(--t-xs); color: var(--ink-2); transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, transform 160ms var(--ease-out); }
+.chip[aria-pressed="true"] { background: var(--signal-soft); border-color: var(--signal); color: var(--ink); font-weight: 650; }
+.chip .n { color: var(--ink-3); font-weight: 450; }
+/* hold-to-confirm: slow while deciding, snappy on release (Emil's hold-to-delete) */
+.hold-fill { position: absolute; inset: 0; background: var(--crit); clip-path: inset(0 100% 0 0); pointer-events: none; }
+.hold-label { position: relative; display: inline-flex; align-items: center; gap: 6px; }
+.btn.holding .hold-label { color: #fff; }
+@media (hover: hover) and (pointer: fine) {
+  .btn:hover { border-color: var(--ink-3); }
+  .btn.primary:hover { filter: brightness(1.06); }
+  .icon-btn:hover { background: var(--neutral-bg); color: var(--ink); }
+  .cmdk:hover, .proof:hover { border-color: var(--line-strong); }
+  .tab:hover { color: var(--ink); }
+  .chip:hover { border-color: var(--ink-3); }
+  .select:hover, .input:hover { border-color: var(--ink-3); }
+  tr.row-link:hover { background: var(--panel-2); }
+  tr:hover .row-copy { opacity: 1; }
+  .feed-item:hover { background: var(--panel-2); }
+  .legend-item:hover { border-color: var(--line-strong); }
+}
 
 /* ------------------------------------------------------------------ status badges: icon + label, never colour alone */
-.badge { display: inline-flex; align-items: center; gap: 5px; padding: 0 8px 0 6px; border-radius: var(--r); font-size: var(--t-s); line-height: 20px;
-  font-weight: 500; white-space: nowrap; background: var(--neutral-bg); color: var(--ink-2); }
-.badge .icon { width: 14px; height: 14px; }
+.badge { display: inline-flex; align-items: center; gap: 5px; padding: 0 8px 0 6px; border-radius: 10px; font-size: var(--t-xs); line-height: 20px; font-weight: 550; white-space: nowrap;
+  background: var(--neutral-bg); color: var(--ink-2); }
+.badge .icon { width: 13px; height: 13px; }
 .badge.good { background: var(--good-bg); color: var(--good); }
 .badge.warn { background: var(--warn-bg); color: var(--warn); }
 .badge.crit { background: var(--crit-bg); color: var(--crit); }
@@ -208,65 +260,76 @@ main { max-width: 1440px; margin: 0 auto; padding: 16px 24px 48px; }
 /* ------------------------------------------------------------------ tables */
 .table-wrap { overflow-x: auto; }
 table { width: 100%; border-collapse: collapse; }
-th, td { padding: 6px 12px; text-align: left; border-bottom: 1px solid var(--line); vertical-align: middle; height: 32px; }
-th { font-size: var(--t-s); font-weight: 600; color: var(--ink-3); background: var(--panel-2); white-space: nowrap; }
+th, td { padding: 7px 12px; text-align: left; border-bottom: 1px solid var(--line); vertical-align: middle; height: 34px; }
+th { font-size: var(--t-xs); font-weight: 550; color: var(--ink-3); background: var(--panel-2); white-space: nowrap; }
 th.num, td.num { text-align: right; }
 tbody tr:last-child td { border-bottom: 0; }
-tr.row-link { cursor: pointer; transition: background-color .12s ease-out; }
-tr.row-link:hover, tr.row-link:focus-within { background: var(--panel-2); }
-tr.is-open { background: var(--accent-soft); }
-.id-link { font-family: var(--mono); font-size: var(--t-s); color: var(--ink); text-decoration: none; border-radius: var(--r); }
-.id-link:hover { text-decoration: underline; }
+tr.row-link { cursor: pointer; transition: background-color 120ms ease; }
+tr.row-link:focus-within { background: var(--panel-2); }
+tr.is-open { background: var(--signal-soft) !important; box-shadow: inset 2px 0 0 var(--signal); }
+.id-link { font-family: var(--mono); font-size: var(--t-xs); color: var(--ink); text-decoration: none; border-radius: var(--r-s); }
+.id-link:hover { text-decoration: underline; text-decoration-color: var(--signal); }
 .id-cell { display: inline-flex; align-items: center; gap: 2px; }
-.icon-btn { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border: 0; border-radius: var(--r);
-  background: transparent; color: var(--ink-3); cursor: pointer; transition: background-color .15s ease-out, color .15s ease-out, opacity .15s ease-out; }
-.icon-btn:hover { background: var(--neutral-bg); color: var(--ink); }
-.icon-btn.lg { width: 32px; height: 32px; }
-.icon-btn[disabled] { opacity: .35; cursor: default; background: transparent; }
-tr .row-copy { opacity: 0; }
-tr:hover .row-copy, tr:focus-within .row-copy { opacity: 1; }
+tr .row-copy { opacity: 0; width: 26px; height: 26px; transition: opacity 150ms ease, background-color 150ms ease, transform 160ms var(--ease-out); }
+tr:focus-within .row-copy { opacity: 1; }
 @media (hover: none) { tr .row-copy { opacity: 1; } }
-.swatch { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 8px; vertical-align: 0; }
-.empty { padding: 28px 16px; text-align: center; color: var(--ink-2); }
-.empty strong { display: block; color: var(--ink); margin-bottom: 4px; font-weight: 600; }
-.skeleton td span { display: block; height: 10px; border-radius: 2px; background: var(--neutral-bg); animation: pulse 1.4s ease-in-out infinite; }
-@keyframes pulse { 50% { opacity: .45; } }
+/* copy confirms by morphing its icon, softened with a 2px blur during the swap */
+.copy-swap { display: inline-grid; place-items: center; }
+.copy-swap > * { grid-area: 1 / 1; transition: opacity 200ms ease, filter 200ms ease, transform 200ms var(--ease-out); }
+.copy-swap .done { opacity: 0; filter: blur(2px); transform: scale(.8); color: var(--good); }
+.copied .copy-swap .base { opacity: 0; filter: blur(2px); transform: scale(.8); }
+.copied .copy-swap .done { opacity: 1; filter: none; transform: none; }
+.swatch { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 8px; vertical-align: 0; }
+.empty { padding: 30px 16px; text-align: center; color: var(--ink-2); text-wrap: pretty; }
+.empty strong { display: block; color: var(--ink); margin-bottom: 4px; font-weight: 650; }
+.skeleton td span { display: block; height: 10px; border-radius: 3px; background: var(--neutral-bg); }
 .more { display: flex; justify-content: center; padding: 12px; border-top: 1px solid var(--line); gap: 12px; align-items: center; flex-wrap: wrap; }
 .more:empty { display: none; }
-.hl { color: var(--warn); font-weight: 600; }
+.hl { color: var(--warn); font-weight: 650; }
 .hl.crit { color: var(--crit); }
 .diff { color: var(--warn); }
-/* ledger tables: money in debit and credit columns, a single rule over the total, a double rule under it */
 .money td.num + td.num, .money th.num + th.num { border-left: 1px solid var(--line); }
-.total-row td { font-weight: 600; border-top: 1px solid var(--ink-3); border-bottom: 3px double var(--ink-3); }
-.group-row td { background: var(--panel-2); font-weight: 600; font-size: var(--t-s); color: var(--ink-2); height: 28px; }
-.acct-code { display: block; color: var(--ink-3); font-family: var(--mono); font-size: var(--t-s); word-break: break-all; }
+.total-row td { font-weight: 650; border-top: 1px solid var(--ink-3); border-bottom: 3px double var(--ink-3); }
+.group-row td { background: var(--panel-2); font-weight: 650; font-size: var(--t-xs); color: var(--ink-2); height: 28px; text-transform: uppercase; letter-spacing: .04em; }
+.acct-code { display: block; color: var(--ink-3); font-family: var(--mono); font-size: 11px; word-break: break-all; }
 @media (min-width: 1100px) {
-  /* wide screens: tables fit, so headers can stay in view while scrolling long lists */
   .table-wrap.sticky { overflow: visible; }
   .table-wrap.sticky th { position: sticky; top: var(--stick); z-index: 2; }
 }
 
+/* ------------------------------------------------------------------ live feed: new payments slide in (@starting-style), never on refresh of existing rows */
+.feed { list-style: none; margin: 0; padding: 0 0 6px; max-height: 336px; overflow: hidden; }
+.feed-item { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; padding: 8px 16px; border-top: 1px solid var(--line); cursor: pointer;
+  transition: opacity 260ms var(--ease-out), transform 260ms var(--ease-out), background-color 120ms ease; }
+@starting-style { .feed-item:not(.settled) { opacity: 0; transform: translateY(-6px); } }
+.feed-item .amt { font-weight: 650; text-align: right; }
+.feed-item .meta { color: var(--ink-3); font-size: var(--t-xs); display: flex; gap: 8px; align-items: center; min-width: 0; }
+
 /* ------------------------------------------------------------------ chart */
-.legend { display: flex; flex-wrap: wrap; gap: 4px 18px; padding: 0 16px 6px; font-size: var(--t-s); color: var(--ink-2); }
-.legend b { color: var(--ink); font-weight: 600; margin-left: 4px; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 16px 8px; font-size: var(--t-xs); color: var(--ink-2); align-items: center; }
+.legend-item { display: inline-flex; align-items: center; gap: 2px; padding: 2px 8px; border: 1px solid var(--line); border-radius: 12px; background: transparent; color: var(--ink-2);
+  cursor: pointer; transition: border-color 150ms ease, opacity 150ms ease, transform 160ms var(--ease-out); }
+.legend-item b { color: var(--ink); font-weight: 650; margin-left: 4px; }
+.legend-item[aria-pressed="true"] { border-color: var(--ink-3); background: var(--panel-2); }
+.legend.focused .legend-item[aria-pressed="false"] { opacity: .5; }
 .chart { position: relative; padding: 0 8px 4px 0; }
 .chart svg { display: block; width: 100%; overflow: visible; }
-.chart text { fill: var(--ink-3); font-size: var(--t-s); font-family: var(--font); }
+.chart text { fill: var(--ink-3); font-size: 11px; font-family: var(--font); }
 .chart .dl { fill: var(--ink-2); }
-.chart .marker-label { fill: var(--ink); font-weight: 600; }
-.chart .gridline { stroke: var(--grid); stroke-width: 1; }
+.chart .marker-label { fill: var(--ink); font-weight: 650; }
+.chart .gridline { stroke: var(--chart-grid); stroke-width: 1; }
 .chart .baseline { stroke: var(--line-strong); stroke-width: 1; }
-.chart .marker { stroke: var(--ink-2); stroke-width: 1.25; stroke-dasharray: 3 3; }
+.chart .marker { stroke: var(--signal); stroke-width: 1.25; stroke-dasharray: 3 3; }
 .chart .hover-band { fill: var(--ink); opacity: .06; }
-.tip { position: absolute; z-index: 5; pointer-events: none; min-width: 180px; background: var(--panel); color: var(--ink); border: 1px solid var(--line-strong);
-  border-radius: var(--r); box-shadow: var(--shadow); padding: 8px 10px; font-size: var(--t-s); }
+.chart .seg { transition: opacity 180ms ease; }
+.chart.focused .seg:not(.on) { opacity: .16; }
+.tip { position: absolute; z-index: 5; pointer-events: none; min-width: 190px; background: var(--raised); color: var(--ink); border: 1px solid var(--line-strong);
+  border-radius: var(--r); box-shadow: var(--shadow); padding: 8px 10px; font-size: var(--t-xs); }
 .tip .t { color: var(--ink-3); margin-bottom: 4px; }
 .tip .r { display: flex; align-items: center; gap: 6px; justify-content: space-between; }
 .tip .r span:first-child { display: inline-flex; align-items: center; }
 details.data { border-top: 1px solid var(--line); }
-details.data summary { padding: 10px 16px; cursor: pointer; color: var(--ink-2); font-size: var(--t-s); }
-details.data summary:hover { color: var(--ink); }
+details.data summary { padding: 10px 16px; cursor: pointer; color: var(--ink-2); font-size: var(--t-xs); }
 
 /* ------------------------------------------------------------------ ledger checks */
 .checks { list-style: none; margin: 0; padding: 0; }
@@ -275,90 +338,113 @@ details.data summary:hover { color: var(--ink); }
 .checks .icon { width: 18px; height: 18px; margin-top: 1px; }
 .checks .ok { color: var(--good); }
 .checks .bad { color: var(--crit); }
-.checks ul { margin: 6px 0 0; padding-left: 16px; color: var(--crit); font-size: var(--t-s); }
+.checks ul { margin: 6px 0 0; padding-left: 16px; color: var(--crit); font-size: var(--t-xs); }
 
-/* ------------------------------------------------------------------ side sheet (non-modal: the list stays usable) */
+/* ------------------------------------------------------------------ payment sheet (non-modal drawer over the current view) */
 dialog.sheet { position: fixed; inset: 0 0 0 auto; margin: 0; z-index: 30; width: min(600px, 100vw); height: 100dvh; max-height: 100dvh; max-width: 100vw;
   padding: 0; border: 0; border-left: 1px solid var(--line-strong); background: var(--panel); color: var(--ink); box-shadow: var(--shadow); }
-dialog.sheet[open] { display: flex; flex-direction: column; animation: sheet-in .2s cubic-bezier(.16, 1, .3, 1); }
-@keyframes sheet-in { from { transform: translateX(24px); opacity: 0; } }
-.sheet-head { padding: 14px 16px 12px; border-bottom: 1px solid var(--line); display: grid; gap: 8px; }
-.sheet-bar { display: flex; align-items: center; gap: 6px; }
-.sheet-bar h2 { flex: 1; min-width: 0; }
+dialog.sheet[open] { display: flex; flex-direction: column; animation: drawer-in 320ms var(--ease-drawer); }
+dialog.sheet.closing { animation: drawer-out 200ms var(--ease-out) forwards; }
+@keyframes drawer-in { from { transform: translateX(100%); } }
+@keyframes drawer-out { to { transform: translateX(100%); } }
+.sheet-head { padding: 14px 16px 14px; border-bottom: 1px solid var(--line); display: grid; gap: 10px; }
+.sheet-bar { display: flex; align-items: center; gap: 4px; }
+.sheet-bar h2 { flex: 1; min-width: 0; font-family: var(--mono); font-size: var(--t-m); font-weight: 600; letter-spacing: -0.02em; }
 .sheet-sum { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.sheet-sum .amount { font-size: var(--t-xl); font-weight: 600; letter-spacing: -0.01em; }
-.sheet-body { overflow-y: auto; padding: 0 16px 24px; flex: 1; }
-.sheet-body section { padding-top: 16px; }
-.sheet-body h3 { margin-bottom: 8px; }
-.kv { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 0; }
+.sheet-sum .amount { font-size: var(--t-xxl); font-weight: 700; letter-spacing: -0.03em; }
+.sheet-body { overflow-y: auto; overscroll-behavior: contain; padding: 0 16px 28px; flex: 1; }
+.sheet-body section { padding-top: 18px; }
+.sheet-body h3 { margin-bottom: 10px; color: var(--ink-2); font-size: var(--t-xs); text-transform: uppercase; letter-spacing: .06em; font-weight: 650; }
+.kv { display: grid; grid-template-columns: max-content 1fr; gap: 7px 18px; margin: 0; }
 .kv dt { color: var(--ink-3); }
 .kv dd { margin: 0; min-width: 0; word-break: break-all; }
-.journal { border: 1px solid var(--line); border-radius: var(--r); margin-bottom: 10px; }
-.journal-head { display: flex; gap: 8px; align-items: center; padding: 6px 10px; background: var(--panel-2); border-bottom: 1px solid var(--line); flex-wrap: wrap; }
-.journal td, .journal th { padding: 5px 10px; height: 28px; }
-.timeline { list-style: none; margin: 0; padding: 0; }
-.timeline li { display: grid; grid-template-columns: 28px 1fr auto; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--line); align-items: start; }
-.timeline .n { font-weight: 600; color: var(--ink-3); }
-dialog.confirm { width: min(440px, calc(100vw - 32px)); border: 1px solid var(--line-strong); border-radius: var(--r); padding: 0; background: var(--panel); color: var(--ink); box-shadow: var(--shadow); }
-dialog.confirm::backdrop { background: rgba(6, 16, 12, .45); }
+/* attempt stepper: the path a payment took through the PSPs */
+.steps { list-style: none; margin: 0; padding: 0; position: relative; }
+.steps li { position: relative; display: grid; grid-template-columns: 22px 1fr auto; gap: 10px; padding: 2px 0 16px; }
+.steps li::before { content: ""; position: absolute; left: 10px; top: 20px; bottom: 0; width: 1px; background: var(--line-strong); }
+.steps li:last-child::before { display: none; }
+.node { width: 21px; height: 21px; border-radius: 50%; display: grid; place-items: center; font: 650 10px/1 var(--mono); border: 1px solid var(--line-strong); background: var(--panel-2); color: var(--ink-2); z-index: 1; }
+.node.good { border-color: var(--good); color: var(--good); background: var(--good-bg); }
+.node.crit { border-color: var(--crit); color: var(--crit); background: var(--crit-bg); }
+.node.warn { border-color: var(--warn); color: var(--warn); background: var(--warn-bg); }
+.journal { border: 1px solid var(--line); border-radius: var(--r); margin-bottom: 10px; overflow: hidden; }
+.journal-head { display: flex; gap: 8px; align-items: center; padding: 7px 10px; background: var(--panel-2); border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.journal td, .journal th { padding: 6px 10px; height: 30px; }
+
+/* modal dialogs: confirm and the command palette */
+dialog.modal { border: 1px solid var(--line-strong); border-radius: 10px; padding: 0; background: var(--raised); color: var(--ink); box-shadow: var(--shadow); }
+dialog.modal::backdrop { background: rgba(3, 8, 6, .55); backdrop-filter: blur(2px); }
+dialog.confirm { width: min(440px, calc(100vw - 32px)); }
+dialog.confirm[open] { animation: pop 200ms var(--ease-out); }
+@keyframes pop { from { opacity: 0; transform: scale(.96); } }
 .confirm-body { padding: 18px 18px 8px; }
-.confirm-body p { margin: 8px 0 0; color: var(--ink-2); }
+.confirm-body p { margin: 8px 0 0; color: var(--ink-2); text-wrap: pretty; }
 .confirm-actions { display: flex; justify-content: flex-end; gap: 8px; padding: 14px 18px 18px; }
+/* command palette: opened from the keyboard, so it appears instantly (no animation, ever) */
+dialog.palette { width: min(620px, calc(100vw - 24px)); margin-top: 12vh; }
+.palette-input { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-bottom: 1px solid var(--line); }
+.palette-input input { flex: 1; border: 0; background: transparent; font-size: var(--t-l); outline: none; min-width: 0; }
+.palette-input input:focus-visible { outline: none; }
+.palette-list { list-style: none; margin: 0; padding: 6px; max-height: 360px; overflow-y: auto; overscroll-behavior: contain; }
+.palette-group { padding: 8px 10px 4px; color: var(--ink-3); font-size: 11px; text-transform: uppercase; letter-spacing: .06em; }
+.palette-item { display: flex; align-items: center; gap: 10px; padding: 9px 10px; border-radius: var(--r); cursor: pointer; color: var(--ink-2); }
+.palette-item .icon { color: var(--ink-3); }
+.palette-item[aria-selected="true"] { background: var(--signal-soft); color: var(--ink); }
+.palette-item[aria-selected="true"] .icon { color: var(--signal); }
+.palette-item .hint { margin-left: auto; display: flex; gap: 4px; }
+.palette-foot { display: flex; gap: 14px; padding: 9px 14px; border-top: 1px solid var(--line); color: var(--ink-3); font-size: 11px; flex-wrap: wrap; }
 
 /* ------------------------------------------------------------------ toasts */
 .toasts { position: fixed; right: 16px; bottom: 16px; z-index: 60; display: grid; gap: 8px; width: min(380px, calc(100vw - 32px)); }
-.toast { display: flex; gap: 8px; align-items: flex-start; background: var(--panel); border: 1px solid var(--line-strong); border-radius: var(--r);
-  padding: 10px 12px; box-shadow: var(--shadow); animation: toast-in .18s ease-out; }
+.toast { display: flex; gap: 8px; align-items: flex-start; background: var(--raised); border: 1px solid var(--line-strong); border-radius: var(--r); padding: 10px 12px;
+  box-shadow: var(--shadow); transition: opacity 400ms ease, transform 400ms ease; }
+@starting-style { .toast { opacity: 0; transform: translateY(100%); } }
 .toast.good .icon { color: var(--good); }
 .toast.crit .icon { color: var(--crit); }
-@keyframes toast-in { from { transform: translateY(6px); opacity: 0; } }
 
-footer { max-width: 1440px; margin: 0 auto; padding: 0 24px 32px; color: var(--ink-3); font-size: var(--t-s); }
+footer { max-width: 1480px; margin: 0 auto; padding: 0 24px 32px; color: var(--ink-3); font-size: var(--t-xs); display: flex; gap: 8px 18px; flex-wrap: wrap; }
+footer .keys { display: flex; gap: 14px; flex-wrap: wrap; }
 
 /* ------------------------------------------------------------------ responsive */
-@media (max-width: 1365px) {
-  /* below this the side column is narrower than the PSP table: stack instead of scrolling */
-  .cols { grid-template-columns: minmax(0, 1fr); }
-}
-@media (min-width: 721px) {
-  .proof-eq { flex-wrap: nowrap; white-space: nowrap; }
-  .proof-meta { white-space: normal; text-align: right; }
-}
+@media (max-width: 1365px) { .cols { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 1100px) { .strip { grid-template-columns: repeat(3, minmax(0, 1fr)); } .strip-lead { grid-column: 1 / -1; border-right: 0; border-bottom: 1px solid var(--line); flex-direction: row; align-items: center; justify-content: space-between; }
+  .fact { border-bottom: 1px solid var(--line); } }
+@media (min-width: 721px) { .proof-eq { white-space: nowrap; } }
 @media (max-width: 720px) {
-  /* On a phone only the tabs stay pinned; the shell scrolls away so the work keeps the screen. */
   .shell { position: static; }
   .tabs { top: 0 !important; }
   .shell-row { padding: 8px 16px; gap: 10px; }
-  .shell-btn span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
-  .shell-btn { min-width: 44px; min-height: 44px; justify-content: center; }
+  .cmdk .lbl, .cmdk .kbd { display: none; }
   .proof { order: 3; flex-basis: 100%; flex-wrap: wrap; gap: 4px 10px; }
-  .proof-meta { margin-left: 0; white-space: normal; }
+  .proof-eq { flex-wrap: wrap; }
+  .proof-meta { margin-left: 0; text-align: left; }
+  .icon-btn, .cmdk { min-width: 44px; min-height: 44px; justify-content: center; }
   .tabs-row { padding: 0 4px; gap: 0; }
   .tab { padding: 0 9px; gap: 6px; }
   .lbl-full { display: none; } .lbl-short { display: inline; }
   main { padding: 12px 16px 40px; }
   footer { padding: 0 16px 24px; }
+  footer .keys { display: none; }
   .banner { width: calc(100% - 32px); }
-  .strip-lead { flex-basis: 100%; border-right: 0; border-bottom: 1px solid var(--line); flex-direction: row; align-items: center; justify-content: space-between; }
-  .fact { flex: 1 1 50%; min-width: 0; border-bottom: 1px solid var(--line); }
-  .fact:nth-of-type(2n) { border-right: 0; }
+  .strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .fact dd { font-size: var(--t-l); }
   .panel-head .actions { margin-left: 0; width: 100%; }
   .search { max-width: none; }
-  .btn, .btn.compact, .select, .input, .chip, .icon-btn.lg { min-height: 44px; }
-  .icon-btn.lg { width: 44px; }
+  .btn, .btn.compact, .select, .input, .chip { min-height: 44px; }
   .hide-sm { display: none; }
-  /* lists become two-line rows: what it is, then its facts */
   table.stack thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
   table.stack, table.stack tbody { display: block; }
   table.stack tr { display: flex; flex-wrap: wrap; gap: 4px 12px; padding: 10px 16px; border-bottom: 1px solid var(--line); }
   table.stack td { display: block; height: auto; padding: 0; border: 0; text-align: left; }
   table.stack td.lead { flex-basis: 100%; display: flex; justify-content: space-between; gap: 12px; align-items: center; }
-  table.stack td[data-label]::before { content: attr(data-label) " "; color: var(--ink-3); font-size: var(--t-s); }
+  table.stack td[data-label]::before { content: attr(data-label) " "; color: var(--ink-3); font-size: var(--t-xs); }
   table.stack td.num { text-align: left; }
   table.stack td:empty { display: none; }
+  dialog.palette { margin-top: 8px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-property: opacity, color, background-color, border-color !important; }
+  .proof::after { display: none; }
 }
 @media (forced-colors: active) {
   .badge, .chip[aria-pressed="true"], .tab[aria-selected="true"] { border: 1px solid CanvasText; }
@@ -382,16 +468,18 @@ footer { max-width: 1440px; margin: 0 auto; padding: 0 24px 32px; color: var(--i
   <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
   <symbol id="i-up" viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></symbol>
   <symbol id="i-down" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
+  <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
   <symbol id="i-theme" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5v17a8.5 8.5 0 000-17z" fill="currentColor"/></symbol>
-  <symbol id="i-ledger" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="17" height="17" rx="3" fill="currentColor" stroke="none" opacity=".18"/><path d="M7.5 9h9M7.5 12.5h9M7.5 16h6"/></symbol>
+  <symbol id="i-scale" viewBox="0 0 24 24"><path d="M12 4v16M5 20h14M6 8h12M6 8l-3 6h6zM18 8l-3 6h6z"/></symbol>
+  <symbol id="i-route" viewBox="0 0 24 24"><circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="6" r="2.5"/><path d="M8.5 18H15a3 3 0 000-6H9a3 3 0 010-6h6.5"/></symbol>
 </svg>
 
-<a class="skip" href="#main">Skip to content</a>
+<a class="skip" href="#main">Skip to Content</a>
 
 <header class="shell">
   <div class="shell-row">
-    <div class="brand">
-      <svg class="icon" aria-hidden="true"><use href="#i-ledger"/></svg>
+    <div class="brand" translate="no">
+      <span class="mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke-linecap="round"><path d="M6 9h12M6 15h12"/></svg></span>
       <span>LedgerSwitch</span>
       <span class="env" id="env" title="Environment">local</span>
     </div>
@@ -403,13 +491,16 @@ footer { max-width: 1440px; margin: 0 auto; padding: 0 24px 32px; color: var(--i
     <div class="live" id="live" data-state="loading">
       <span class="dot" aria-hidden="true"></span>
       <span id="liveText">Connecting…</span>
-      <button class="shell-btn" id="pauseBtn" type="button" aria-pressed="false">
-        <svg class="icon" aria-hidden="true"><use href="#i-pause"/></svg><span>Pause</span>
-      </button>
-      <button class="shell-btn" id="themeBtn" type="button">
-        <svg class="icon" aria-hidden="true"><use href="#i-theme"/></svg><span id="themeLabel">System</span>
-      </button>
     </div>
+    <button class="cmdk" id="cmdkBtn" type="button" aria-label="Open command palette" aria-keyshortcuts="Control+K Meta+K">
+      <svg class="icon" aria-hidden="true"><use href="#i-search"/></svg><span class="lbl">Search or jump…</span><span class="kbd" id="cmdkKey">Ctrl K</span>
+    </button>
+    <button class="icon-btn bordered" id="pauseBtn" type="button" aria-pressed="false" aria-label="Pause live updates" title="Pause live updates">
+      <svg class="icon" aria-hidden="true"><use href="#i-pause"/></svg>
+    </button>
+    <button class="icon-btn bordered" id="themeBtn" type="button" aria-label="Theme: system. Switch theme" title="Theme">
+      <svg class="icon" aria-hidden="true"><use href="#i-theme"/></svg>
+    </button>
   </div>
 </header>
 
@@ -419,6 +510,7 @@ footer { max-width: 1440px; margin: 0 auto; padding: 0 24px 32px; color: var(--i
     <button class="tab" role="tab" id="tab-payments" aria-controls="view-payments" data-view="payments">Payments</button>
     <button class="tab" role="tab" id="tab-ledger" aria-controls="view-ledger" data-view="ledger">Ledger <span class="count" id="cnt-ledger" hidden></span></button>
     <button class="tab" role="tab" id="tab-recon" aria-controls="view-recon" data-view="recon"><span class="lbl-full">Reconciliation</span><span class="lbl-short">Recon</span> <span class="count" id="cnt-recon" hidden></span></button>
+    <span class="tab-ink" id="tabInk" aria-hidden="true"></span>
   </div>
 </nav>
 
@@ -427,73 +519,89 @@ footer { max-width: 1440px; margin: 0 auto; padding: 0 24px 32px; color: var(--i
 <main id="main" tabindex="-1">
   <!-- ============================================================ overview -->
   <section class="view" id="view-overview" role="tabpanel" aria-labelledby="tab-overview">
-    <div class="strip" id="strip">
+    <div class="strip reveal" id="strip" style="--d:0ms">
       <div class="strip-lead">
         <label for="windowSel">Window</label>
-        <select class="select" id="windowSel">
+        <select class="select" id="windowSel" name="window">
           <option value="15">Last 15 minutes</option>
           <option value="60">Last hour</option>
           <option value="240">Last 4 hours</option>
         </select>
       </div>
-      <dl class="fact"><dt>Payments created</dt><dd id="f-total">–</dd></dl>
-      <dl class="fact"><dt>Capture rate</dt><dd id="f-rate">–</dd></dl>
-      <dl class="fact"><dt>Captured value</dt><dd id="f-value">–</dd></dl>
-      <dl class="fact" id="fact-unknown"><dt>Outcome unknown</dt><dd id="f-unknown">–</dd></dl>
-      <dl class="fact" id="fact-outbox"><dt>Events not yet published</dt><dd id="f-outbox">–</dd></dl>
+      <dl class="fact"><dt>Payments Created</dt><dd id="f-total">–</dd></dl>
+      <dl class="fact"><dt>Capture Rate</dt><dd id="f-rate">–</dd></dl>
+      <dl class="fact"><dt>Captured Value</dt><dd id="f-value">–</dd></dl>
+      <dl class="fact" id="fact-unknown"><dt>Outcome Unknown</dt><dd id="f-unknown">–</dd></dl>
+      <dl class="fact" id="fact-outbox"><dt>Events Not Yet Published</dt><dd id="f-outbox">–</dd></dl>
     </div>
 
     <div class="cols">
-      <section class="panel" aria-labelledby="h-traffic">
+      <div class="col-stack">
+      <section class="panel reveal" style="--d:60ms" aria-labelledby="h-traffic">
         <div class="panel-head">
-          <h2 id="h-traffic">Where payments are going</h2>
+          <h2 id="h-traffic">Where Payments Are Going</h2>
           <span class="sub" id="trafficSub">PSP attempts per 15 seconds</span>
         </div>
-        <div class="legend" id="legend"></div>
-        <div class="chart" id="chart"><svg id="chartSvg" role="img" aria-labelledby="h-traffic chartDesc" height="230"></svg>
+        <div class="legend" id="legend" role="group" aria-label="Focus a PSP"></div>
+        <div class="chart" id="chart"><svg id="chartSvg" role="img" aria-labelledby="h-traffic chartDesc" height="240"></svg>
           <p class="sr-only" id="chartDesc"></p>
           <div class="tip" id="tip" hidden></div>
         </div>
-        <details class="data" id="trafficTable"><summary>Show the chart data as a table</summary><div class="table-wrap" id="trafficTableBody"></div></details>
+        <details class="data" id="trafficTable"><summary>Show the Chart Data as a Table</summary><div class="table-wrap" id="trafficTableBody"></div></details>
       </section>
 
-      <section class="panel" aria-labelledby="h-psps">
+      <section class="panel reveal" style="--d:210ms" aria-labelledby="h-attention">
         <div class="panel-head">
-          <h2 id="h-psps">PSP health</h2>
-          <span class="sub">Success over the router's 5-minute window</span>
+          <h2 id="h-attention">Needs Attention</h2>
+          <span class="sub" id="attentionSub"></span>
+          <div class="actions">
+            <button class="btn" id="pollNow" type="button"><svg class="icon" aria-hidden="true"><use href="#i-refresh"/></svg>Ask PSPs Now</button>
+          </div>
         </div>
-        <div class="table-wrap">
-          <table>
-            <thead><tr><th scope="col">PSP</th><th scope="col">Breaker</th><th scope="col" class="num">Success</th><th scope="col" class="num hide-sm">Avg latency</th><th scope="col" class="num hide-sm">Window share</th></tr></thead>
-            <tbody id="pspRows"><tr class="skeleton"><td colspan="5"><span></span></td></tr></tbody>
+        <div class="table-wrap sticky">
+          <table class="stack">
+            <thead><tr><th scope="col">Payment</th><th scope="col">What</th><th scope="col">Waiting</th><th scope="col" class="num">Amount</th><th scope="col">PSP</th><th scope="col">Status Polls</th><th scope="col">Reason</th></tr></thead>
+            <tbody id="attentionRows"><tr class="skeleton"><td colspan="7"><span></span></td></tr></tbody>
           </table>
         </div>
-        <div class="panel-foot">
-          <label for="strategySel" class="muted">Routing</label>
-          <select class="select" id="strategySel">
-            <option value="SUCCESS_RATE">Best success rate</option>
-            <option value="THOMPSON">Thompson sampling</option>
-          </select>
-          <button class="btn danger compact" id="resetRouting" type="button">Reset routing stats…</button>
-        </div>
       </section>
+      </div>
+
+      <div class="col-stack">
+        <section class="panel reveal" style="--d:110ms" aria-labelledby="h-psps">
+          <div class="panel-head">
+            <h2 id="h-psps">PSP Health</h2>
+            <span class="sub">Router's 5-minute window</span>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th scope="col">PSP</th><th scope="col">Breaker</th><th scope="col" class="num">Success</th><th scope="col" class="num hide-sm">Avg Latency</th><th scope="col" class="num hide-sm">Window Share</th></tr></thead>
+              <tbody id="pspRows"><tr class="skeleton"><td colspan="5"><span></span></td></tr></tbody>
+            </table>
+          </div>
+          <div class="panel-foot">
+            <label for="strategySel" class="muted small">Routing</label>
+            <select class="select" id="strategySel" name="strategy">
+              <option value="SUCCESS_RATE">Best Success Rate</option>
+              <option value="THOMPSON">Thompson Sampling</option>
+            </select>
+            <button class="btn danger compact" id="resetRouting" type="button" aria-describedby="resetHelp">
+              <span class="hold-fill" aria-hidden="true"></span><span class="hold-label">Hold to Reset Stats</span>
+            </button>
+            <span id="resetHelp" class="sr-only">Press and hold for one and a half seconds. Forgets 5 minutes of success rates and closes every circuit breaker.</span>
+          </div>
+        </section>
+
+        <section class="panel reveal" style="--d:160ms" aria-labelledby="h-feed">
+          <div class="panel-head">
+            <h2 id="h-feed">Live Activity</h2>
+            <span class="sub" id="feedSub">Newest payments, as they happen</span>
+          </div>
+          <ul class="feed" id="feed" aria-live="off"></ul>
+        </section>
+      </div>
     </div>
 
-    <section class="panel" aria-labelledby="h-attention">
-      <div class="panel-head">
-        <h2 id="h-attention">Needs attention</h2>
-        <span class="sub" id="attentionSub"></span>
-        <div class="actions">
-          <button class="btn" id="pollNow" type="button"><svg class="icon" aria-hidden="true"><use href="#i-refresh"/></svg>Ask PSPs now</button>
-        </div>
-      </div>
-      <div class="table-wrap sticky">
-        <table class="stack">
-          <thead><tr><th scope="col">Payment</th><th scope="col">What</th><th scope="col">Waiting</th><th scope="col" class="num">Amount</th><th scope="col">PSP</th><th scope="col">Status polls</th><th scope="col">Reason</th></tr></thead>
-          <tbody id="attentionRows"><tr class="skeleton"><td colspan="7"><span></span></td></tr></tbody>
-        </table>
-      </div>
-    </section>
   </section>
 
   <!-- ============================================================ payments -->
@@ -505,7 +613,7 @@ footer { max-width: 1440px; margin: 0 auto; padding: 0 24px 32px; color: var(--i
           <form class="search" id="searchForm" role="search">
             <svg class="icon" aria-hidden="true"><use href="#i-search"/></svg>
             <label for="q" class="sr-only">Search payments</label>
-            <input class="input" id="q" type="search" placeholder="Payment ID, last 8 characters, PSP or merchant reference" autocomplete="off" spellcheck="false">
+            <input class="input" id="q" name="q" type="search" placeholder="Payment ID, last 8 characters, PSP or merchant reference…" autocomplete="off" spellcheck="false">
           </form>
           <span class="muted small hide-sm">Press <span class="kbd">/</span> to search</span>
         </div>
@@ -513,7 +621,7 @@ footer { max-width: 1440px; margin: 0 auto; padding: 0 24px 32px; color: var(--i
       <div class="panel-body" style="padding-bottom:12px"><div class="chips" id="statusChips" role="group" aria-label="Filter by status"></div></div>
       <div class="table-wrap sticky">
         <table class="stack">
-          <thead><tr><th scope="col">Payment</th><th scope="col">Status</th><th scope="col">Created</th><th scope="col" class="num">Amount</th><th scope="col">PSP</th><th scope="col">PSP reference</th><th scope="col">Failure</th></tr></thead>
+          <thead><tr><th scope="col">Payment</th><th scope="col">Status</th><th scope="col">Created</th><th scope="col" class="num">Amount</th><th scope="col">PSP</th><th scope="col">PSP Reference</th><th scope="col">Failure</th></tr></thead>
           <tbody id="paymentRows"><tr class="skeleton"><td colspan="7"><span></span></td></tr></tbody>
         </table>
       </div>
@@ -526,7 +634,7 @@ footer { max-width: 1440px; margin: 0 auto; padding: 0 24px 32px; color: var(--i
     <div class="cols">
       <section class="panel" aria-labelledby="h-trial">
         <div class="panel-head">
-          <h2 id="h-trial">Trial balance</h2>
+          <h2 id="h-trial">Trial Balance</h2>
           <span class="sub">Every account on its normal side. Debits must equal credits.</span>
         </div>
         <div class="table-wrap">
@@ -538,7 +646,7 @@ footer { max-width: 1440px; margin: 0 auto; padding: 0 24px 32px; color: var(--i
       </section>
       <section class="panel" aria-labelledby="h-checks">
         <div class="panel-head">
-          <h2 id="h-checks">Invariant checks</h2>
+          <h2 id="h-checks">Invariant Checks</h2>
           <span class="sub" id="checksSub"></span>
         </div>
         <div class="panel-body"><ul class="checks" id="checks"></ul></div>
@@ -550,18 +658,18 @@ footer { max-width: 1440px; margin: 0 auto; padding: 0 24px 32px; color: var(--i
   <section class="view" id="view-recon" role="tabpanel" aria-labelledby="tab-recon" hidden>
     <section class="panel" aria-labelledby="h-runs">
       <div class="panel-head">
-        <h2 id="h-runs">Reconciliation runs</h2>
+        <h2 id="h-runs">Reconciliation Runs</h2>
         <form class="actions" id="reconForm">
           <label for="reconPsp" class="sr-only">PSP</label>
-          <select class="select" id="reconPsp"><option value="">All PSPs</option></select>
+          <select class="select" id="reconPsp" name="psp"><option value="">All PSPs</option></select>
           <label for="reconDate" class="muted small">Settlement date (UTC day)</label>
-          <input class="input" id="reconDate" type="date" required>
+          <input class="input" id="reconDate" name="date" type="date" required>
           <button class="btn primary" type="submit" id="reconRun">Reconcile</button>
         </form>
       </div>
       <div class="table-wrap sticky">
         <table class="stack">
-          <thead><tr><th scope="col">PSP</th><th scope="col">Date</th><th scope="col">Status</th><th scope="col">Started</th><th scope="col" class="num">File rows</th><th scope="col" class="num">Matched</th><th scope="col" class="num">Missing in ledger</th><th scope="col" class="num">Auto-fixed</th><th scope="col" class="num">Missing from file</th><th scope="col" class="num">Amount mismatch</th></tr></thead>
+          <thead><tr><th scope="col">PSP</th><th scope="col">Date</th><th scope="col">Status</th><th scope="col">Started</th><th scope="col" class="num">File Rows</th><th scope="col" class="num">Matched</th><th scope="col" class="num">Missing in Ledger</th><th scope="col" class="num">Auto-Fixed</th><th scope="col" class="num">Missing From File</th><th scope="col" class="num">Amount Mismatch</th></tr></thead>
           <tbody id="runRows"><tr class="skeleton"><td colspan="10"><span></span></td></tr></tbody>
         </table>
       </div>
@@ -574,7 +682,7 @@ footer { max-width: 1440px; margin: 0 auto; padding: 0 24px 32px; color: var(--i
       <div class="panel-body" style="padding-bottom:12px"><div class="chips" id="bucketChips" role="group" aria-label="Filter breaks"></div></div>
       <div class="table-wrap sticky">
         <table class="stack">
-          <thead><tr><th scope="col">Break</th><th scope="col">PSP reference</th><th scope="col">Payment</th><th scope="col" class="num">Ledger</th><th scope="col" class="num">PSP file</th><th scope="col" class="num">Difference</th><th scope="col">Note</th></tr></thead>
+          <thead><tr><th scope="col">Break</th><th scope="col">PSP Reference</th><th scope="col">Payment</th><th scope="col" class="num">Ledger</th><th scope="col" class="num">PSP File</th><th scope="col" class="num">Difference</th><th scope="col">Note</th></tr></thead>
           <tbody id="breakRows"></tbody>
         </table>
       </div>
@@ -583,22 +691,25 @@ footer { max-width: 1440px; margin: 0 auto; padding: 0 24px 32px; color: var(--i
   </section>
 </main>
 
-<footer id="footer"></footer>
+<footer id="footer">
+  <span id="footNote"></span>
+  <span class="keys"><span><span class="kbd" id="footCmdk">Ctrl K</span> commands</span><span><span class="kbd">/</span> search</span><span><span class="kbd">j</span> <span class="kbd">k</span> next / previous payment</span><span><span class="kbd">Esc</span> close</span></span>
+</footer>
 
 <dialog class="sheet" id="detail" aria-labelledby="detailTitle">
   <div class="sheet-head">
     <div class="sheet-bar">
-      <h2 id="detailTitle">Payment</h2>
-      <button class="icon-btn lg" type="button" id="detailPrev" aria-label="Previous payment in this list" title="Previous (k)"><svg class="icon" aria-hidden="true"><use href="#i-up"/></svg></button>
-      <button class="icon-btn lg" type="button" id="detailNext" aria-label="Next payment in this list" title="Next (j)"><svg class="icon" aria-hidden="true"><use href="#i-down"/></svg></button>
-      <button class="icon-btn lg" type="button" id="detailClose" aria-label="Close payment details" title="Close (Esc)"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
+      <h2 id="detailTitle" translate="no">Payment</h2>
+      <button class="icon-btn" type="button" id="detailPrev" aria-label="Previous payment in this list" title="Previous (k)"><svg class="icon" aria-hidden="true"><use href="#i-up"/></svg></button>
+      <button class="icon-btn" type="button" id="detailNext" aria-label="Next payment in this list" title="Next (j)"><svg class="icon" aria-hidden="true"><use href="#i-down"/></svg></button>
+      <button class="icon-btn" type="button" id="detailClose" aria-label="Close payment details" title="Close (Esc)"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
     </div>
     <div class="sheet-sum" id="detailSum"></div>
   </div>
   <div class="sheet-body" id="detailBody"></div>
 </dialog>
 
-<dialog class="confirm" id="confirm" aria-labelledby="confirmTitle">
+<dialog class="modal confirm" id="confirm" aria-labelledby="confirmTitle">
   <form method="dialog">
     <div class="confirm-body"><h2 id="confirmTitle"></h2><p id="confirmText"></p></div>
     <div class="confirm-actions">
@@ -606,6 +717,17 @@ footer { max-width: 1440px; margin: 0 auto; padding: 0 24px 32px; color: var(--i
       <button class="btn primary" value="ok" type="submit" id="confirmOk"></button>
     </div>
   </form>
+</dialog>
+
+<dialog class="modal palette" id="palette" aria-label="Command palette">
+  <div class="palette-input">
+    <svg class="icon" aria-hidden="true"><use href="#i-search"/></svg>
+    <input id="paletteInput" name="command" type="text" placeholder="Type a command, or paste a payment ID…" autocomplete="off" spellcheck="false"
+      role="combobox" aria-expanded="true" aria-controls="paletteList" aria-autocomplete="list">
+    <span class="kbd">Esc</span>
+  </div>
+  <ul class="palette-list" id="paletteList" role="listbox" aria-label="Commands"></ul>
+  <div class="palette-foot"><span><span class="kbd">↑</span> <span class="kbd">↓</span> move</span><span><span class="kbd">Enter</span> run</span><span><span class="kbd">Esc</span> close</span></div>
 </dialog>
 
 <div class="toasts" id="toasts" role="status" aria-live="polite"></div>
@@ -619,8 +741,8 @@ footer { max-width: 1440px; margin: 0 auto; padding: 0 24px 32px; color: var(--i
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const icon = (name, cls = '') => `<svg class="icon ${cls}" aria-hidden="true"><use href="#i-${name}"/></svg>`;
+const isMac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
 
-/* PSP identity colours are fixed by PSP, never by the order data happens to arrive in. */
 const PSP_SLOT = { PSP_A: 1, PSP_B: 2, PSP_C: 3 };
 const pspColor = (psp) => `var(--s${Math.min(4, PSP_SLOT[psp] || 4)})`;
 const pspName = (psp) => psp ? psp.replace('_', ' ') : '–';
@@ -640,11 +762,10 @@ function money(minor, ccy = 'INR') {
 const intFmt = new Intl.NumberFormat('en-IN');
 const int = (n) => n == null ? '–' : intFmt.format(n);
 const compactFmt = new Intl.NumberFormat('en-IN', { notation: 'compact', maximumFractionDigits: 1 });
-const compact = (n) => n < 1000 ? int(n) : compactFmt.format(n);   // tab badges: "5.6K"; the full number is in aria-label
+const compact = (n) => n < 1000 ? int(n) : compactFmt.format(n);
 const pct = (x, d = 1) => x == null ? '–' : (x * 100).toFixed(d) + '%';
 
-const absFmt = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit',
-  minute: '2-digit', second: '2-digit', hour12: false, timeZoneName: 'short' });
+const absFmt = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false, timeZoneName: 'short' });
 const hmFmt = new Intl.DateTimeFormat('en-IN', { hour: '2-digit', minute: '2-digit', hour12: false });
 const hmsFmt = new Intl.DateTimeFormat('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
 const abs = (t) => t ? absFmt.format(new Date(t)) : '';
@@ -652,33 +773,25 @@ function ago(t, now = Date.now()) {
   if (!t) return '–';
   const s = Math.max(0, Math.round((now - new Date(t).getTime()) / 1000));
   if (s < 5) return 'just now';
-  if (s < 60) return `${s} s ago`;
-  if (s < 3600) return `${Math.floor(s / 60)} min ago`;
-  if (s < 86400) return `${Math.floor(s / 3600)} h ${Math.floor((s % 3600) / 60)} min ago`;
+  if (s < 60) return `${s} s ago`;
+  if (s < 3600) return `${Math.floor(s / 60)} min ago`;
+  if (s < 86400) return `${Math.floor(s / 3600)} h ${Math.floor((s % 3600) / 60)} min ago`;
   return abs(t);
 }
 function waited(t) {
   const s = Math.max(0, Math.round((Date.now() - new Date(t).getTime()) / 1000));
-  if (s < 60) return `${s} s`;
-  if (s < 3600) return `${Math.floor(s / 60)} min ${s % 60} s`;
-  return `${Math.floor(s / 3600)} h ${Math.floor((s % 3600) / 60)} min`;
+  if (s < 60) return `${s} s`;
+  if (s < 3600) return `${Math.floor(s / 60)} min ${s % 60} s`;
+  return `${Math.floor(s / 3600)} h ${Math.floor((s % 3600) / 60)} min`;
 }
 function until(t) {
   if (!t) return '';
   const s = Math.round((new Date(t).getTime() - Date.now()) / 1000);
-  return s <= 0 ? 'due now' : s < 60 ? `next in ${s} s` : `next in ${Math.round(s / 60)} min`;
+  return s <= 0 ? 'due now' : s < 60 ? `next in ${s} s` : `next in ${Math.round(s / 60)} min`;
 }
-/* Every time on screen is a <time> the 1-second ticker keeps honest, so nothing says "just now" forever. */
-const timeEl = (t, kind = 'ago', title) => t
-  ? `<time data-kind="${kind}" datetime="${esc(t)}" title="${esc(title ?? abs(t))}">${esc(fmtTime(t, kind))}</time>` : '–';
-function fmtTime(t, kind) {
-  return kind === 'waited' ? waited(t) : kind === 'until' ? until(t) : kind === 'clock' ? hmsFmt.format(new Date(t)) : ago(t);
-}
-function refreshTimes() {
-  for (const el of document.querySelectorAll('time[data-kind]')) {
-    if (el.dataset.kind !== 'clock') el.textContent = fmtTime(el.getAttribute('datetime'), el.dataset.kind);
-  }
-}
+const timeEl = (t, kind = 'ago', title) => t ? `<time data-kind="${kind}" datetime="${esc(t)}" title="${esc(title ?? abs(t))}">${esc(fmtTime(t, kind))}</time>` : '–';
+function fmtTime(t, kind) { return kind === 'waited' ? waited(t) : kind === 'until' ? until(t) : kind === 'clock' ? hmsFmt.format(new Date(t)) : ago(t); }
+function refreshTimes() { for (const el of document.querySelectorAll('time[data-kind]')) if (el.dataset.kind !== 'clock') el.textContent = fmtTime(el.getAttribute('datetime'), el.dataset.kind); }
 const tailId = (id) => id ? '…' + id.slice(-8) : '–';
 
 const STATUS = {
@@ -689,10 +802,8 @@ const STATUS = {
   COMPLETED: ['good', 'check', 'Completed'], RUNNING: ['', 'clock', 'Running'],
   CLOSED: ['good', 'check', 'Closed'], HALF_OPEN: ['warn', 'alert', 'Half-open'], OPEN: ['crit', 'x-circle', 'Open'], FORCED_OPEN: ['crit', 'x-circle', 'Forced open'],
 };
-const badge = (status, label) => {
-  const [cls, ic, text] = STATUS[status] || ['', 'minus', status || '–'];
-  return `<span class="badge ${cls}">${icon(ic)}${esc(label || text)}</span>`;
-};
+const badge = (status, label) => { const [cls, ic, text] = STATUS[status] || ['', 'minus', status || '–']; return `<span class="badge ${cls}">${icon(ic)}${esc(label || text)}</span>`; };
+const copyBtn = (id, cls = '') => `<button class="icon-btn ${cls}" type="button" ${cls.includes('row-copy') ? 'tabindex="-1"' : ''} data-copy="${esc(id)}" aria-label="Copy payment ID"><span class="copy-swap"><svg class="icon base" aria-hidden="true"><use href="#i-copy"/></svg><svg class="icon done" aria-hidden="true"><use href="#i-check"/></svg></span></button>`;
 
 const announce = (msg) => { $('announcer').textContent = ''; setTimeout(() => { $('announcer').textContent = msg; }, 50); };
 function toast(msg, kind = 'good') {
@@ -700,7 +811,7 @@ function toast(msg, kind = 'good') {
   el.className = `toast ${kind}`;
   el.innerHTML = `${icon(kind === 'crit' ? 'x-circle' : 'check-circle')}<div>${esc(msg)}</div>`;
   $('toasts').append(el);
-  setTimeout(() => el.remove(), 5000);
+  setTimeout(() => { el.style.opacity = '0'; el.style.transform = 'translateY(8px)'; setTimeout(() => el.remove(), 400); }, 4600);
 }
 
 async function api(path, opts = {}) {
@@ -720,13 +831,9 @@ async function api(path, opts = {}) {
 
 function confirmAction(title, text, okLabel, danger = false) {
   const d = $('confirm');
-  $('confirmTitle').textContent = title;
-  $('confirmText').textContent = text;
-  const ok = $('confirmOk');
-  ok.textContent = okLabel;
-  ok.className = danger ? 'btn danger solid' : 'btn primary';
-  d.returnValue = '';
-  d.showModal();
+  $('confirmTitle').textContent = title; $('confirmText').textContent = text;
+  const ok = $('confirmOk'); ok.textContent = okLabel; ok.className = danger ? 'btn danger solid' : 'btn primary';
+  d.returnValue = ''; d.showModal();
   return new Promise(res => d.addEventListener('close', () => res(d.returnValue === 'ok'), { once: true }));
 }
 async function busy(btn, fn) {
@@ -734,31 +841,34 @@ async function busy(btn, fn) {
   btn.setAttribute('aria-busy', 'true'); btn.disabled = true;
   try { return await fn(); } finally { btn.removeAttribute('aria-busy'); btn.disabled = false; }
 }
-async function copy(text) {
-  try { await navigator.clipboard.writeText(text); toast('Copied ' + text); }
-  catch { toast('Copy failed. Select the ID and copy it manually.', 'crit'); }
+async function copy(text, btn) {
+  try {
+    await navigator.clipboard.writeText(text);
+    announce('Payment ID copied');
+    if (btn) { btn.classList.add('copied'); setTimeout(() => btn.classList.remove('copied'), 1400); }
+  } catch { toast('Copy failed. Select the ID and copy it manually.', 'crit'); }
 }
 
 /* ================================================================= theme */
-const THEMES = ['system', 'light', 'dark'];
+const THEMES = ['system', 'dark', 'light'];
 let theme = 'system';
 try { theme = localStorage.getItem('ls-theme') || 'system'; } catch { /* storage unavailable */ }
 function applyTheme() {
   if (theme === 'system') document.documentElement.removeAttribute('data-theme');
   else document.documentElement.setAttribute('data-theme', theme);
-  $('themeLabel').textContent = theme[0].toUpperCase() + theme.slice(1);
   $('themeBtn').setAttribute('aria-label', `Theme: ${theme}. Switch theme`);
+  $('themeBtn').title = `Theme: ${theme}`;
   try { localStorage.setItem('ls-theme', theme); } catch { /* ignore */ }
   if (state.overview) renderChart(state.overview);
 }
 
 /* ================================================================= state & routing
-   URL shape: #/<view>?<filters>&pay=<payment id>. The payment sheet opens over whatever view you are on. */
+   URL: #/<view>?<filters>&pay=<payment id>&focus=<psp>. Everything stateful is deep-linkable. */
 const state = {
-  view: 'overview', paused: false, overview: null, lastOk: 0, failing: 0, lastError: null, liveState: 'loading',
-  windowMin: 15, payments: { status: '', q: '', rows: [], older: false, sig: '', renderedAt: 0 },
+  view: 'overview', paused: false, overview: null, lastOk: 0, failing: 0, lastError: null, liveState: 'loading', firstPaint: true,
+  windowMin: 15, focus: null, payments: { status: '', q: '', rows: [], older: false, sig: '', renderedAt: 0 },
   recon: { run: null, bucket: '', offset: 0 }, detail: { id: null, data: null, pushed: false, opener: null },
-  prevBooks: null, prevBreakers: {}, prevAttention: null, listKey: '',
+  prevBooks: null, prevChecked: null, prevBreakers: {}, prevAttention: null, listKey: '', lastInput: 'pointer',
 };
 const VIEWS = ['overview', 'payments', 'ledger', 'recon'];
 
@@ -768,17 +878,12 @@ function parseHash() {
   const view = path.split('/').filter(Boolean)[0];
   return { view: VIEWS.includes(view) ? view : 'overview', params: new URLSearchParams(query || '') };
 }
-function hashFor(view, params) {
-  const q = params && params.toString();
-  return `#/${view}${q ? '?' + q : ''}`;
-}
+const hashFor = (view, params) => { const q = params && params.toString(); return `#/${view}${q ? '?' + q : ''}`; };
 function viewParams(view) {
   const p = new URLSearchParams();
-  if (view === 'payments') {
-    if (state.payments.status) p.set('status', state.payments.status);
-    if (state.payments.q) p.set('q', state.payments.q);
-  }
+  if (view === 'payments') { if (state.payments.status) p.set('status', state.payments.status); if (state.payments.q) p.set('q', state.payments.q); }
   if (view === 'recon' && state.recon.run) p.set('run', state.recon.run);
+  if (view === 'overview' && state.focus) p.set('focus', state.focus);
   return p;
 }
 function go(view, params, { replace = false } = {}) {
@@ -786,29 +891,23 @@ function go(view, params, { replace = false } = {}) {
   if (location.hash !== h) (replace ? history.replaceState : history.pushState).call(history, null, '', h);
   route();
 }
-function payHref(id) {
-  const p = viewParams(state.view);
-  p.set('pay', id);
-  return hashFor(state.view, p);
-}
+function payHref(id) { const p = viewParams(state.view); p.set('pay', id); return hashFor(state.view, p); }
 
 function route() {
   const { view, params } = parseHash();
   if (view === 'payments') {
     const status = params.get('status') || '', q = params.get('q') || '';
-    if (status !== state.payments.status || q !== state.payments.q) {
-      Object.assign(state.payments, { status, q, older: false, sig: '' });
-      $('q').value = q;
-    }
+    if (status !== state.payments.status || q !== state.payments.q) { Object.assign(state.payments, { status, q, older: false, sig: '' }); $('q').value = q; }
   }
-  if (view === 'recon') {
-    const run = params.get('run');
-    if (run !== state.recon.run) Object.assign(state.recon, { run, bucket: '', offset: 0 });
+  if (view === 'recon') { const run = params.get('run'); if (run !== state.recon.run) Object.assign(state.recon, { run, bucket: '', offset: 0 }); }
+  if (view === 'overview') {
+    const f = params.get('focus');
+    if (f !== state.focus) { state.focus = f; if (state.overview) renderChart(state.overview); }
   }
   showView(view);
   const pay = params.get('pay');
   if (pay) openDetail(pay); else if ($('detail').open) closeDetailUi();
-  const p2 = new URLSearchParams(params); p2.delete('pay');
+  const p2 = new URLSearchParams(params); p2.delete('pay'); p2.delete('focus');
   const listKey = `${view}?${p2}`;
   if (listKey !== state.listKey) { state.listKey = listKey; schedule(0); }
 }
@@ -822,14 +921,23 @@ function showView(view) {
     tab.setAttribute('aria-selected', String(v === view));
     tab.tabIndex = v === view ? 0 : -1;
   }
+  moveInk();
   document.title = `${({ overview: 'Overview', payments: 'Payments', ledger: 'Ledger', recon: 'Reconciliation' })[view]} · LedgerSwitch Ops`;
   if (changed) schedule(0);
 }
+/* sliding tab indicator; it does not animate when the change came from the keyboard */
+function moveInk() {
+  const tab = $('tab-' + state.view), ink = $('tabInk');
+  if (!tab) return;
+  ink.classList.toggle('instant', state.lastInput === 'keyboard' || state.firstPaint);
+  ink.style.transform = `translateX(${tab.offsetLeft + 8}px) scaleX(${(tab.offsetWidth - 16) / 100})`;
+}
+document.addEventListener('keydown', () => { state.lastInput = 'keyboard'; }, true);
+document.addEventListener('pointerdown', () => { state.lastInput = 'pointer'; }, true);
 
 /* ================================================================= polling */
 const INTERVAL = { overview: 3000, payments: 5000, ledger: 8000, recon: 8000 };
 let timer = null, inflight = false, tickQueued = false;
-
 function schedule(delay) {
   clearTimeout(timer);
   if (state.paused || document.hidden) return;
@@ -840,39 +948,37 @@ async function tick() {
   inflight = true;
   try {
     const tasks = [loadOverview()];
+    if (state.view === 'overview') tasks.push(loadFeed());
     if (state.view === 'payments') tasks.push(loadPayments());
     if (state.view === 'ledger') tasks.push(loadLedger());
     if (state.view === 'recon') tasks.push(loadRecon());
     if ($('detail').open && state.detail.id) tasks.push(refreshDetail());
     await Promise.all(tasks);
     state.lastOk = Date.now(); state.failing = 0; state.lastError = null;
-  } catch (e) {
-    state.failing++; state.lastError = e.message;
-  } finally {
+  } catch (e) { state.failing++; state.lastError = e.message; }
+  finally {
     inflight = false;
+    if (state.firstPaint) { state.firstPaint = false; setTimeout(() => document.querySelectorAll('.reveal').forEach(el => el.classList.remove('reveal')), 700); }
     renderLive();
     const backoff = state.failing ? Math.min(30000, 2000 * 2 ** (state.failing - 1)) : undefined;
     schedule(tickQueued && !state.failing ? 0 : backoff);
     tickQueued = false;
   }
 }
-
 function renderLive() {
   const age = state.lastOk ? Math.round((Date.now() - state.lastOk) / 1000) : null;
   const staleAfter = (INTERVAL[state.view] * 3) / 1000;
   let st = 'ok', text;
-  if (state.paused) { st = 'paused'; text = age == null ? 'Paused' : `Paused · data from ${age} s ago`; }
+  if (state.paused) { st = 'paused'; text = age == null ? 'Paused' : `Paused · ${age} s old`; }
   else if (state.failing) { st = 'down'; text = 'Not reachable · retrying'; }
-  else if (age != null && age > staleAfter) { st = 'stale'; text = `Stale · ${age} s old`; }
-  else text = age == null ? 'Connecting…' : `Live · updated ${age < 2 ? 'just now' : age + ' s ago'}`;
-  $('live').dataset.state = st;
-  $('liveText').textContent = text;
+  else if (age != null && age > staleAfter) { st = 'stale'; text = `Stale · ${age} s old`; }
+  else text = age == null ? 'Connecting…' : `Live · ${age < 2 ? 'just now' : age + ' s ago'}`;
+  $('live').dataset.state = st; $('liveText').textContent = text;
   if (st !== state.liveState) { state.liveState = st; if (state.overview) renderProof(state.overview.books); }
-
   const banner = $('banner');
   if (state.failing) {
     banner.hidden = false;
-    banner.innerHTML = `${icon('x-circle')}<span>Can't reach LedgerSwitch (${esc(state.lastError)}). Everything on screen is as of ${state.lastOk ? esc(hmsFmt.format(new Date(state.lastOk))) : 'never'}. Retrying automatically.</span>`;
+    banner.innerHTML = `${icon('x-circle')}<span>Can’t reach LedgerSwitch (${esc(state.lastError)}). Everything on screen is as of ${state.lastOk ? esc(hmsFmt.format(new Date(state.lastOk))) : 'never'}. Retrying automatically.</span>`;
   } else banner.hidden = true;
 }
 setInterval(() => { renderLive(); refreshTimes(); }, 1000);
@@ -888,41 +994,40 @@ async function loadOverview() {
 }
 const bucketFor = (m) => m <= 15 ? 15 : m <= 60 ? 60 : 240;
 
-/* The signature. When data stops arriving it stops claiming: "last proven balanced at hh:mm:ss". */
 function renderProof(books) {
   const p = $('proof');
   const stale = state.liveState === 'stale' || state.liveState === 'down';
   const inr = books.totals.find(t => t.currency === 'INR') || books.totals[0];
   const others = books.totals.length - (inr ? 1 : 0);
   const failing = new Set(books.violations.map(v => v.invariant)).size;
-  const provenAt = books.checked_at;   // when the invariants were last actually checked, not when we last fetched
   p.dataset.state = stale ? (books.balanced ? 'stale' : 'bad') : (books.balanced ? 'ok' : 'bad');
   $('proofState').innerHTML = stale
-    ? `${icon('clock')}${books.balanced ? 'Last proven balanced' : 'Last check: not balanced'} ${timeEl(provenAt, 'clock')}`
+    ? `${icon('clock')}${books.balanced ? 'Last proven balanced' : 'Last check: not balanced'} ${timeEl(books.checked_at, 'clock')}`
     : books.balanced ? `${icon('check-circle')}Books balance` : `${icon('alert')}Books do not balance`;
   $('proofEq').innerHTML = inr
-    ? `<span><span class="side">Debits</span><b>${esc(money(inr.debits, inr.currency))}</b></span>
+    ? `<span title="Total debits"><span class="side">Dr</span><b>${esc(money(inr.debits, inr.currency))}</b></span>
        <span class="op" aria-label="${inr.debits === inr.credits ? 'equals' : 'does not equal'}">${inr.debits === inr.credits ? '=' : '≠'}</span>
-       <span><span class="side">Credits</span><b>${esc(money(inr.credits, inr.currency))}</b></span>
-       ${others > 0 ? `<span class="side">+ ${others} more ${others === 1 ? 'currency' : 'currencies'}</span>` : ''}`
+       <span title="Total credits"><span class="side">Cr</span><b>${esc(money(inr.credits, inr.currency))}</b></span>
+       ${others > 0 ? `<span class="side">+${others} ${others === 1 ? 'currency' : 'currencies'}</span>` : ''}`
     : '<span class="side">No postings yet</span>';
-  $('proofMeta').innerHTML = `<span class="nw">${books.checks_run - failing} of ${books.checks_run} checks pass</span> · <span class="nw">${int(books.journals)} journals</span> · <span class="nw">checked ${timeEl(books.checked_at)}</span>`;
+  $('proofMeta').innerHTML = `<span class="nw">${books.checks_run - failing} of ${books.checks_run} checks pass</span> · <span class="nw wide-only">${int(books.journals)} journals · </span><span class="nw">checked ${timeEl(books.checked_at)}</span>`;
   p.setAttribute('aria-label', `${books.balanced ? 'Books balance' : 'Books do not balance'}${stale ? ', data is stale' : ''}. Open the ledger.`);
-  if (state.prevBooks !== null && state.prevBooks !== books.balanced) {
-    announce(books.balanced ? 'The books balance again.' : `Alert: the books do not balance. ${books.violations.length} invariant violations.`);
+  // the invariants were re-proven since last render: sweep the proof once
+  if (!stale && books.balanced && state.prevChecked && state.prevChecked !== books.checked_at) {
+    p.classList.remove('verified'); void p.offsetWidth; p.classList.add('verified');
+    setTimeout(() => p.classList.remove('verified'), 1000);
   }
+  state.prevChecked = books.checked_at;
+  if (state.prevBooks !== null && state.prevBooks !== books.balanced) announce(books.balanced ? 'The books balance again.' : `Alert: the books do not balance. ${books.violations.length} invariant violations.`);
   state.prevBooks = books.balanced;
-  const cnt = $('cnt-ledger');
-  cnt.hidden = books.balanced; cnt.textContent = books.violations.length; cnt.className = 'count crit';
+  const cnt = $('cnt-ledger'); cnt.hidden = books.balanced; cnt.textContent = books.violations.length; cnt.className = 'count crit';
 }
 
 function renderCounts(ov) {
   const a = ov.attention;
   const n = a.unknown_count + a.unknown_refund_count + a.stuck_capture_count;
-  const c = $('cnt-attention');
-  c.hidden = n === 0; c.textContent = n; c.className = 'count warn'; c.setAttribute('aria-label', `${n} items need attention`);
-  const r = $('cnt-recon');
-  r.hidden = a.open_recon_breaks === 0; r.textContent = compact(a.open_recon_breaks); r.className = 'count warn';
+  const c = $('cnt-attention'); c.hidden = n === 0; c.textContent = n; c.className = 'count warn'; c.setAttribute('aria-label', `${n} items need attention`);
+  const r = $('cnt-recon'); r.hidden = a.open_recon_breaks === 0; r.textContent = compact(a.open_recon_breaks); r.className = 'count warn';
   r.setAttribute('aria-label', `${a.open_recon_breaks} open reconciliation breaks`);
   if (state.prevAttention !== null && n > state.prevAttention) announce(`${n} payments now need attention.`);
   state.prevAttention = n;
@@ -931,12 +1036,13 @@ function renderCounts(ov) {
     if (prev && prev !== p.breaker) announce(`${pspName(p.psp)} circuit breaker is now ${STATUS[p.breaker]?.[2] || p.breaker}.`);
     state.prevBreakers[p.psp] = p.breaker;
   }
+  requestAnimationFrame(moveInk);
 }
 
 function renderOverview(ov) {
   const v = ov.volume;
   $('f-total').textContent = int(v.total);
-  $('f-rate').innerHTML = v.capture_rate == null ? '–' : `${pct(v.capture_rate)} <small>of ${int(v.captured + v.failed)} decided</small>`;
+  $('f-rate').innerHTML = v.capture_rate == null ? '–' : `${pct(v.capture_rate)} <small>of ${int(v.captured + v.failed)}</small>`;
   $('f-value').textContent = money(v.captured_amount, 'INR');
   const unk = ov.attention.unknown_count + ov.attention.unknown_refund_count;
   $('fact-unknown').className = 'fact' + (unk ? ' warn' : '');
@@ -944,20 +1050,19 @@ function renderOverview(ov) {
   $('fact-outbox').className = 'fact' + (ov.outbox_backlog > 500 ? ' warn' : '');
   $('f-outbox').textContent = int(ov.outbox_backlog);
   $('strategySel').value = ov.routing_strategy;
-  $('trafficSub').textContent = `PSP attempts per ${ov.bucket_seconds} seconds, ${({ 15: 'last 15 minutes', 60: 'last hour', 240: 'last 4 hours' })[ov.window_minutes] || ''}`;
+  $('trafficSub').textContent = `PSP attempts per ${ov.bucket_seconds} s, ${({ 15: 'last 15 minutes', 60: 'last hour', 240: 'last 4 hours' })[ov.window_minutes] || ''}`;
 
   $('pspRows').innerHTML = ov.psps.map(p => {
     const n = p.successes + p.failures;
     const degraded = n >= 10 && p.success_rate < 0.8;
     const rate = n ? `<span class="${degraded ? 'hl' : ''}">${pct(p.success_rate)}</span> <span class="muted hide-sm">of ${int(n)}</span>` : '<span class="muted">no traffic</span>';
-    return `<tr>
-      <td><span class="swatch" style="background:${pspColor(p.psp)}"></span><strong>${esc(pspName(p.psp))}</strong>${degraded ? ` <span class="badge warn">${icon('alert')}Degraded</span>` : ''}</td>
+    return `<tr${state.focus === p.psp ? ' class="is-open"' : ''}>
+      <td><span class="swatch" style="background:${pspColor(p.psp)}"></span><strong translate="no">${esc(pspName(p.psp))}</strong>${degraded ? ` <span class="badge warn">${icon('alert')}Degraded</span>` : ''}</td>
       <td>${badge(p.breaker)}</td>
       <td class="num">${rate}</td>
-      <td class="num hide-sm">${n ? int(p.avg_latency_ms) + ' ms' : '–'}</td>
+      <td class="num hide-sm">${n ? int(p.avg_latency_ms) + ' ms' : '–'}</td>
       <td class="num hide-sm">${pct(p.traffic_share, 0)}</td></tr>`;
   }).join('');
-
   renderAttention(ov.attention);
   renderChart(ov);
 }
@@ -970,35 +1075,57 @@ function renderAttention(a) {
   const what = { payment: 'Payment outcome unknown', refund: 'Refund outcome unknown' };
   $('attentionRows').innerHTML = a.items.length ? a.items.map(i => `
     <tr class="row-link${state.detail.id === i.payment_id ? ' is-open' : ''}" data-payment="${esc(i.payment_id)}">
-      <td class="lead"><a class="id-link" href="${esc(payHref(i.payment_id))}" aria-label="Open payment ${esc(tailId(i.payment_id))}">${esc(tailId(i.payment_id))}</a></td>
+      <td class="lead"><a class="id-link" translate="no" href="${esc(payHref(i.payment_id))}" aria-label="Open payment ${esc(tailId(i.payment_id))}">${esc(tailId(i.payment_id))}</a></td>
       <td>${i.kind === 'capture' ? badge('AUTHORIZED', 'Capture pending') : `<span class="badge warn">${icon('alert')}${esc(what[i.kind])}</span>`}</td>
       <td data-label="Waiting">${timeEl(i.since, 'waited', 'Since ' + abs(i.since))}</td>
       <td class="num" data-label="Amount">${esc(money(i.amount, i.currency))}</td>
-      <td data-label="PSP">${esc(pspName(i.psp))}</td>
+      <td data-label="PSP" translate="no">${esc(pspName(i.psp))}</td>
       <td data-label="Polls">${i.kind === 'capture' ? '<span class="muted">resolver retries capture</span>'
         : i.manual_review ? `<span class="badge crit">${icon('alert')}Manual review</span> <span class="muted">${int(i.poll_count)} polls</span>`
         : `${int(i.poll_count)} <span class="muted">· ${timeEl(i.next_poll_at, 'until', abs(i.next_poll_at))}</span>`}</td>
-      <td class="mono muted" data-label="Reason">${esc(i.reason)}</td>
+      <td class="mono muted" data-label="Reason" translate="no">${esc(i.reason)}</td>
     </tr>`).join('')
-    : `<tr><td colspan="7"><div class="empty"><strong>Nothing needs you right now</strong>
-        When a PSP times out, the payment lands here as “outcome unknown” until a webhook or a status poll settles it. Nothing here is ever retried on another PSP.</div></td></tr>`;
+    : `<tr><td colspan="7"><div class="empty"><strong>Nothing needs you right now</strong>When a PSP times out, the payment lands here as “outcome unknown” until a webhook or a status poll settles it. Nothing here is ever retried on another PSP.</div></td></tr>`;
+}
+
+/* ----------------------------------------------------------------- live feed (keyed: only new rows enter) */
+async function loadFeed() {
+  const rows = await api('/admin/payments?limit=6');
+  const ul = $('feed');
+  const existing = new Map([...ul.children].map(li => [li.dataset.payment, li]));
+  const frag = [];
+  for (const r of rows) {
+    let li = existing.get(r.id);
+    const html = `<div><a class="id-link" translate="no" href="${esc(payHref(r.id))}">${esc(tailId(r.id))}</a></div>
+      <div class="amt">${esc(money(r.amount, r.currency))}</div>
+      <div class="meta">${badge(r.status)}${r.psp ? `<span translate="no"><span class="swatch" style="background:${pspColor(r.psp)}"></span>${esc(pspName(r.psp))}</span>` : ''}</div>
+      <div class="meta" style="justify-content:flex-end">${timeEl(r.created_at)}</div>`;
+    if (!li) { li = document.createElement('li'); li.className = 'feed-item'; li.dataset.payment = r.id; }
+    if (li.dataset.sig !== r.status + r.psp) { li.innerHTML = html; li.dataset.sig = r.status + r.psp; }
+    li.classList.toggle('is-open', state.detail.id === r.id);
+    frag.push(li);
+  }
+  if ($('feed').matches(':hover')) return;   // hold still under the pointer
+  ul.replaceChildren(...frag);
+  // rows that have entered once never animate again, even when they move down the list
+  setTimeout(() => frag.forEach(li => li.classList.add('settled')), 300);
+  $('feedSub').textContent = rows.length ? 'Newest payments, as they happen' : 'No payments yet';
 }
 
 /* ----------------------------------------------------------------- chart */
 function renderChart(ov) {
   const svg = $('chartSvg'), box = $('chart');
-  const W = Math.max(280, box.clientWidth - 8), H = 230;
-  const m = { l: 44, r: W < 480 ? 12 : 104, t: 26, b: 28 };
+  const W = Math.max(280, box.clientWidth - 8), H = 240;
+  const m = { l: 44, r: W < 480 ? 12 : 104, t: 28, b: 28 };
   const pw = W - m.l - m.r, ph = H - m.t - m.b;
   const buckets = ov.traffic, psps = ov.psps.map(p => p.psp);
   const totals = buckets.map(b => psps.reduce((s, p) => s + (b.attempts[p] || 0), 0));
   const maxV = Math.max(4, ...totals);
   const step = niceStep(maxV / 4), top = Math.ceil(maxV / step) * step;
   const y = (v) => m.t + ph - (v / top) * ph;
-  const band = pw / buckets.length;
-  const bw = Math.max(1.5, Math.min(18, band - 2));
-  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
-  svg.setAttribute('height', H);
+  const band = pw / buckets.length, bw = Math.max(1.5, Math.min(18, band - 2));
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.setAttribute('height', H);
+  box.classList.toggle('focused', !!state.focus);
 
   let out = '';
   for (let v = 0; v <= top; v += step) {
@@ -1012,19 +1139,19 @@ function renderChart(ov) {
     const segs = psps.map(p => ({ p, v: b.attempts[p] || 0 })).filter(s => s.v > 0);
     segs.forEach((s, j) => {
       const yBot = y(acc), yTop = y(acc + s.v);
-      let h = yBot - yTop - (j > 0 ? 2 : 0);            // 2px surface gap between stacked segments
+      let h = yBot - yTop - (j > 0 ? 2 : 0);
       if (h < 0.75) h = 0.75;
-      const r = j === segs.length - 1 ? Math.min(3, bw / 2, h) : 0;   // rounded data end on the top only
+      const r = j === segs.length - 1 ? Math.min(3, bw / 2, h) : 0;
       const yy = yBot - (j > 0 ? 2 : 0) - h;
+      const cls = `seg${state.focus === s.p ? ' on' : ''}`;
       out += r > 0
-        ? `<path style="fill:${pspColor(s.p)}" d="M${x0},${yy + h} V${yy + r} Q${x0},${yy} ${x0 + r},${yy} H${x0 + bw - r} Q${x0 + bw},${yy} ${x0 + bw},${yy + r} V${yy + h} Z"/>`
-        : `<rect style="fill:${pspColor(s.p)}" x="${x0}" y="${yy}" width="${bw}" height="${h}"/>`;
+        ? `<path class="${cls}" style="fill:${pspColor(s.p)}" d="M${x0},${yy + h} V${yy + r} Q${x0},${yy} ${x0 + r},${yy} H${x0 + bw - r} Q${x0 + bw},${yy} ${x0 + bw},${yy + r} V${yy + h} Z"/>`
+        : `<rect class="${cls}" style="fill:${pspColor(s.p)}" x="${x0}" y="${yy}" width="${bw}" height="${h}"/>`;
       acc += s.v;
     });
     if (i % labelEvery === 0) out += `<text x="${m.l + i * band + band / 2}" y="${H - 8}" text-anchor="middle">${esc(hmFmt.format(new Date(b.t)))}</text>`;
   });
 
-  // onset marker: the last time the leading PSP changed and stayed changed
   const leader = buckets.map((b, i) => totals[i] >= 3 ? psps.reduce((best, p) => (b.attempts[p] || 0) > (b.attempts[best] || 0) ? p : best, psps[0]) : null);
   let onset = -1;
   for (let i = 2; i < leader.length; i++) {
@@ -1037,41 +1164,34 @@ function renderChart(ov) {
     const label = `${pspName(leader[onset])} leads from ${hmsFmt.format(new Date(buckets[onset].t))}`;
     out += `<line class="marker" x1="${x}" x2="${x}" y1="${m.t - 6}" y2="${m.t + ph}"/>`;
     const anchor = x > m.l + pw * 0.6 ? 'end' : 'start';
-    out += `<text class="marker-label" x="${x + (anchor === 'start' ? 6 : -6)}" y="${m.t - 10}" text-anchor="${anchor}">${esc(label)}</text>`;
+    out += `<text class="marker-label" x="${x + (anchor === 'start' ? 6 : -6)}" y="${m.t - 12}" text-anchor="${anchor}">${esc(label)}</text>`;
     desc = ` Traffic moved: ${label}.`;
   }
-
-  // direct labels: each PSP's share of the most recent bucket, labelled as such
   const last = totals.map((t, i) => t > 0 ? i : -1).filter(i => i >= 0).pop();
   if (last != null && last >= 0 && m.r > 40) {
     let acc = 0, minY = Infinity;
     const lb = buckets[last], labels = [];
-    for (const p of psps) {
-      const v = lb.attempts[p] || 0;
-      if (v > 0) labels.push({ p, yy: (y(acc) + y(acc + v)) / 2, share: v / totals[last] });
-      acc += v;
-    }
-    out += `<text x="${m.l + pw + 8}" y="${m.t - 10}">Last ${ov.bucket_seconds} s</text>`;
+    for (const p of psps) { const v = lb.attempts[p] || 0; if (v > 0) labels.push({ p, yy: (y(acc) + y(acc + v)) / 2, share: v / totals[last] }); acc += v; }
+    out += `<text x="${m.l + pw + 8}" y="${m.t - 12}">Last ${ov.bucket_seconds} s</text>`;
     labels.forEach(l => {
-      const yy = Math.min(l.yy + 4, minY - 14);
-      minY = yy;
-      out += `<text class="dl" x="${m.l + pw + 8}" y="${yy}"><tspan font-weight="600">${esc(pspName(l.p))}</tspan> ${Math.round(l.share * 100)}%</text>`;
+      const yy = Math.min(l.yy + 4, minY - 14); minY = yy;
+      out += `<text class="dl" x="${m.l + pw + 8}" y="${yy}"><tspan font-weight="650">${esc(pspName(l.p))}</tspan> ${Math.round(l.share * 100)}%</text>`;
     });
   }
   buckets.forEach((b, i) => { out += `<rect class="hit" data-i="${i}" x="${m.l + i * band}" y="${m.t}" width="${band}" height="${ph}" fill="transparent"/>`; });
   out += `<rect class="hover-band" id="hoverBand" x="0" y="${m.t}" width="${band}" height="${ph}" visibility="hidden"/>`;
   svg.innerHTML = out;
 
-  $('legend').innerHTML = `<span class="muted">Share of the window:</span>` + ov.psps.map(p =>
-    `<span><span class="swatch" style="background:${pspColor(p.psp)}"></span>${esc(pspName(p.psp))}<b>${pct(p.traffic_share, 0)}</b></span>`).join('');
+  const legend = $('legend');
+  legend.classList.toggle('focused', !!state.focus);
+  legend.innerHTML = `<span class="muted">Window share:</span>` + ov.psps.map(p =>
+    `<button type="button" class="legend-item" data-focus="${esc(p.psp)}" aria-pressed="${state.focus === p.psp}" title="Focus ${esc(pspName(p.psp))}"><span class="swatch" style="background:${pspColor(p.psp)}"></span><span translate="no">${esc(pspName(p.psp))}</span><b>${pct(p.traffic_share, 0)}</b></button>`).join('');
   const total = totals.reduce((a, b) => a + b, 0);
-  $('chartDesc').textContent = `Stacked bars of PSP attempts per ${ov.bucket_seconds} seconds. ${int(total)} attempts in the window: ` +
-    ov.psps.map(p => `${pspName(p.psp)} ${pct(p.traffic_share, 0)}`).join(', ') + '.' + desc;
+  $('chartDesc').textContent = `Stacked bars of PSP attempts per ${ov.bucket_seconds} seconds. ${int(total)} attempts in the window: ` + ov.psps.map(p => `${pspName(p.psp)} ${pct(p.traffic_share, 0)}`).join(', ') + '.' + desc;
 
   const tip = $('tip');
   svg.onpointermove = (e) => {
-    const hit = e.target.closest('.hit');
-    if (!hit) return;
+    const hit = e.target.closest('.hit'); if (!hit) return;
     const i = +hit.dataset.i, b = buckets[i], hb = $('hoverBand');
     hb.setAttribute('x', hit.getAttribute('x')); hb.setAttribute('visibility', 'visible');
     tip.hidden = false;
@@ -1086,23 +1206,16 @@ function renderChart(ov) {
 }
 function renderTrafficTable(ov, psps) {
   const rows = ov.traffic.slice(-30).reverse();
-  $('trafficTableBody').innerHTML = `<table><thead><tr><th scope="col">Bucket start</th>${psps.map(p => `<th scope="col" class="num">${esc(pspName(p))} attempts</th><th scope="col" class="num">approved</th>`).join('')}</tr></thead><tbody>` +
+  $('trafficTableBody').innerHTML = `<table><thead><tr><th scope="col">Bucket Start</th>${psps.map(p => `<th scope="col" class="num">${esc(pspName(p))} attempts</th><th scope="col" class="num">approved</th>`).join('')}</tr></thead><tbody>` +
     rows.map(b => `<tr><td>${esc(hmsFmt.format(new Date(b.t)))}</td>${psps.map(p => `<td class="num">${int(b.attempts[p] || 0)}</td><td class="num">${int(b.approved[p] || 0)}</td>`).join('')}</tr>`).join('') + '</tbody></table>';
 }
-function niceStep(raw) {
-  const p = 10 ** Math.floor(Math.log10(Math.max(raw, 1)));
-  const f = raw / p;
-  return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 5 ? 5 : 10) * p;
-}
+function niceStep(raw) { const p = 10 ** Math.floor(Math.log10(Math.max(raw, 1))); const f = raw / p; return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 5 ? 5 : 10) * p; }
 
 /* ================================================================= payments */
-const FILTERS = [['', 'All'], ['UNKNOWN', 'Outcome unknown'], ['PROCESSING', 'Processing'], ['AUTHORIZED', 'Authorized'],
-  ['CAPTURED', 'Captured'], ['PARTIALLY_REFUNDED', 'Partly refunded'], ['REFUNDED', 'Refunded'], ['FAILED', 'Failed']];
-
+const FILTERS = [['', 'All'], ['UNKNOWN', 'Outcome unknown'], ['PROCESSING', 'Processing'], ['AUTHORIZED', 'Authorized'], ['CAPTURED', 'Captured'], ['PARTIALLY_REFUNDED', 'Partly refunded'], ['REFUNDED', 'Refunded'], ['FAILED', 'Failed']];
 async function loadPayments(force) {
   if (state.payments.older && !force) return;
   const tb = $('paymentRows');
-  // Hold the rows still while text is selected, or for up to 15 s while pointed at, so nothing moves under a click.
   if (!force && (hasSelectionIn(tb) || (tb.matches(':hover') && Date.now() - state.payments.renderedAt < 15000))) return;
   const p = viewParams('payments'); p.set('limit', '50');
   const [rows, counts] = await Promise.all([api('/admin/payments?' + p), api('/admin/payments/counts')]);
@@ -1112,10 +1225,7 @@ async function loadPayments(force) {
   state.payments.sig = sig; state.payments.rows = rows;
   renderPayments();
 }
-function hasSelectionIn(el) {
-  const s = window.getSelection();
-  return s && !s.isCollapsed && el.contains(s.anchorNode);
-}
+function hasSelectionIn(el) { const s = window.getSelection(); return s && !s.isCollapsed && el.contains(s.anchorNode); }
 function renderChips(counts) {
   const total = Object.values(counts).reduce((a, b) => a + b, 0);
   $('statusChips').innerHTML = FILTERS.map(([v, label]) => {
@@ -1128,32 +1238,30 @@ function renderPayments() {
   const rows = state.payments.rows;
   $('paymentRows').innerHTML = rows.length ? rows.map(r => `
     <tr class="row-link${state.detail.id === r.id ? ' is-open' : ''}" data-payment="${esc(r.id)}">
-      <td class="lead"><span class="id-cell"><a class="id-link" href="${esc(payHref(r.id))}" title="${esc(r.id)}" aria-label="Open payment ${esc(tailId(r.id))}">${esc(tailId(r.id))}</a>
-        <button class="icon-btn row-copy" type="button" tabindex="-1" data-copy="${esc(r.id)}" aria-label="Copy payment ID">${icon('copy')}</button></span></td>
+      <td class="lead"><span class="id-cell"><a class="id-link" translate="no" href="${esc(payHref(r.id))}" title="${esc(r.id)}" aria-label="Open payment ${esc(tailId(r.id))}">${esc(tailId(r.id))}</a>${copyBtn(r.id, 'row-copy')}</span></td>
       <td>${badge(r.status)}</td>
       <td data-label="Created">${timeEl(r.created_at)}</td>
       <td class="num" data-label="Amount">${esc(money(r.amount, r.currency))}</td>
-      <td data-label="PSP">${r.psp ? `<span class="swatch" style="background:${pspColor(r.psp)}"></span>${esc(pspName(r.psp))}` : '<span class="muted">–</span>'}</td>
-      <td class="mono hide-sm">${esc(r.psp_reference || '–')}</td>
-      <td class="mono ${r.failure_code ? '' : 'muted'}" ${r.failure_code ? 'data-label="Failure"' : ''}>${r.failure_code ? esc(r.failure_code) : ''}</td>
+      <td data-label="PSP" translate="no">${r.psp ? `<span class="swatch" style="background:${pspColor(r.psp)}"></span>${esc(pspName(r.psp))}` : '<span class="muted">–</span>'}</td>
+      <td class="mono hide-sm" translate="no">${esc(r.psp_reference || '–')}</td>
+      <td class="mono ${r.failure_code ? '' : 'muted'}" translate="no" ${r.failure_code ? 'data-label="Failure"' : ''}>${r.failure_code ? esc(r.failure_code) : ''}</td>
     </tr>`).join('')
-    : `<tr><td colspan="7"><div class="empty"><strong>No payments match</strong>${state.payments.q || state.payments.status ? 'Try the full payment ID, its last 8 characters, a PSP reference or a merchant reference. <button class="btn compact" type="button" data-clear>Clear filters</button>' : 'Payments appear here as merchants create them.'}</div></td></tr>`;
+    : `<tr><td colspan="7"><div class="empty"><strong>No payments match</strong>${state.payments.q || state.payments.status ? 'Try the full payment ID, its last 8 characters, a PSP reference or a merchant reference. <button class="btn compact" type="button" data-clear>Clear Filters</button>' : 'Payments appear here as merchants create them.'}</div></td></tr>`;
   $('paymentsMore').innerHTML = state.payments.older
-    ? `<span class="muted">Showing older payments. Live updates are paused for this list.</span><button class="btn compact" type="button" data-live>Back to newest</button>${rows.length % 50 === 0 ? '<button class="btn compact" type="button" data-older>Load older</button>' : ''}`
-    : rows.length >= 50 ? '<button class="btn compact" type="button" data-older>Load older</button>' : '';
+    ? `<span class="muted">Showing older payments. Live updates are paused for this list.</span><button class="btn compact" type="button" data-live>Back to Newest</button>${rows.length % 50 === 0 ? '<button class="btn compact" type="button" data-older>Load Older</button>' : ''}`
+    : rows.length >= 50 ? '<button class="btn compact" type="button" data-older>Load Older</button>' : '';
 }
 async function loadOlder(btn) {
   const rows = state.payments.rows;
   const p = viewParams('payments'); p.set('limit', '50'); p.set('before', rows[rows.length - 1].created_at);
-  await busy(btn, async () => {
-    const older = await api('/admin/payments?' + p);
-    state.payments.older = true;
-    state.payments.rows = rows.concat(older);
-    renderPayments();
-  });
+  await busy(btn, async () => { const older = await api('/admin/payments?' + p); state.payments.older = true; state.payments.rows = rows.concat(older); renderPayments(); });
 }
 
-/* ----------------------------------------------------------------- payment sheet (non-modal, over the current view) */
+/* ----------------------------------------------------------------- payment sheet */
+const phone = window.matchMedia('(max-width: 720px)');
+function setBackgroundInert(on) { for (const el of document.querySelectorAll('body > header, body > nav, body > main, body > footer, #banner')) el.inert = on; }
+phone.addEventListener('change', () => setBackgroundInert($('detail').open && phone.matches));
+
 function openDetail(id) {
   const d = $('detail');
   if (d.open && state.detail.id === id) return;
@@ -1164,13 +1272,12 @@ function openDetail(id) {
   markOpenRow();
   if (!d.open) {
     state.detail.opener = document.activeElement;
+    d.classList.remove('closing');
     d.show();
-    setBackgroundInert(phone.matches);   // on a phone the sheet covers everything: take the page out of reach
+    setBackgroundInert(phone.matches);
     $('detailClose').focus();
   }
-  refreshDetail().catch(e => {
-    $('detailBody').innerHTML = `<div class="empty"><strong>Couldn't load this payment</strong>${esc(e.message)}. Check the ID and try again.</div>`;
-  });
+  refreshDetail().catch(e => { $('detailBody').innerHTML = `<div class="empty"><strong>Couldn’t load this payment</strong>${esc(e.message)}. Check the ID and try again.</div>`; });
 }
 async function refreshDetail() {
   const id = state.detail.id;
@@ -1190,42 +1297,34 @@ function closeDetail() {
   params.delete('pay');
   go(view, params, { replace: true });
 }
-const phone = window.matchMedia('(max-width: 720px)');
-function setBackgroundInert(on) {
-  for (const el of document.querySelectorAll('body > header, body > nav, body > main, body > footer, #banner')) el.inert = on;
-}
-phone.addEventListener('change', () => setBackgroundInert($('detail').open && phone.matches));
 function closeDetailUi() {
-  const d = $('detail');
-  const id = state.detail.id;
+  const d = $('detail'), id = state.detail.id;
   const hadFocus = d.contains(document.activeElement);
   setBackgroundInert(false);
-  if (d.open) d.close();
   state.detail.id = null; state.detail.pushed = false;
   markOpenRow();
+  if (d.open) {
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (reduce) d.close(); else { d.classList.add('closing'); setTimeout(() => { d.classList.remove('closing'); if (!state.detail.id) d.close(); }, 190); }
+  }
   if (!hadFocus) return;
-  // Return focus to where the operator was: the link they opened, or (if the list re-rendered) that payment's row.
   const opener = state.detail.opener;
-  const target = opener && document.contains(opener) ? opener
-    : id && document.querySelector(`#view-${state.view} tr[data-payment="${CSS.escape(id)}"] a.id-link`);
+  const target = opener && document.contains(opener) ? opener : id && document.querySelector(`#view-${state.view} tr[data-payment="${CSS.escape(id)}"] a.id-link`);
   (target || $('main')).focus();
 }
 function markOpenRow() {
-  for (const tr of document.querySelectorAll('tr.is-open')) tr.classList.remove('is-open');
-  if (state.detail.id) for (const tr of document.querySelectorAll(`tr[data-payment="${CSS.escape(state.detail.id)}"]`)) tr.classList.add('is-open');
+  for (const tr of document.querySelectorAll('.is-open[data-payment]')) tr.classList.remove('is-open');
+  if (state.detail.id) for (const el of document.querySelectorAll(`[data-payment="${CSS.escape(state.detail.id)}"]`)) el.classList.add('is-open');
 }
 function listIds() {
   const seen = new Set();
-  for (const tr of document.querySelectorAll(`#view-${state.view} tr[data-payment]`)) seen.add(tr.dataset.payment);
+  for (const el of document.querySelectorAll(`#view-${state.view} [data-payment]`)) seen.add(el.dataset.payment);
   return [...seen];
 }
 function stepDetail(delta) {
-  const ids = listIds();
-  const i = ids.indexOf(state.detail.id);
-  const next = ids[i < 0 ? 0 : i + delta];
+  const ids = listIds(), i = ids.indexOf(state.detail.id), next = ids[i < 0 ? 0 : i + delta];
   if (!next) return;
-  const { view, params } = parseHash();
-  params.set('pay', next);
+  const { view, params } = parseHash(); params.set('pay', next);
   go(view, params, { replace: true });
 }
 function renderDetail(det) {
@@ -1236,20 +1335,18 @@ function renderDetail(det) {
   $('detailPrev').disabled = i <= 0; $('detailNext').disabled = i < 0 || i >= ids.length - 1;
   const attempts = p.attempts || [];
   const byJournal = new Map();
-  for (const l of det.ledger) {
-    if (!byJournal.has(l.reference)) byJournal.set(l.reference, { kind: l.kind, lines: [] });
-    byJournal.get(l.reference).lines.push(l);
-  }
-  const attemptsHtml = attempts.length ? `<ol class="timeline">${attempts.map(a => `
-      <li><span class="n">#${a.attempt_no}</span>
-        <div><div><span class="swatch" style="background:${pspColor(a.psp)}"></span><strong>${esc(pspName(a.psp))}</strong> ${badge(a.status)}</div>
-          <div class="muted small" style="margin-top:2px">${[
-            a.psp_reference && `<span class="mono">${esc(a.psp_reference)}</span>`,
-            a.error_code && `<span class="mono">${esc(a.error_code)}</span>`,
+  for (const l of det.ledger) { if (!byJournal.has(l.reference)) byJournal.set(l.reference, { kind: l.kind, lines: [] }); byJournal.get(l.reference).lines.push(l); }
+  const nodeCls = (s) => ({ CAPTURED: 'good', AUTHORIZED: 'good', DECLINED: 'crit', UNKNOWN: 'warn' })[s] || '';
+  const attemptsHtml = attempts.length ? `<ol class="steps">${attempts.map(a => `
+      <li><span class="node ${nodeCls(a.status)}">${a.attempt_no}</span>
+        <div><div><span class="swatch" style="background:${pspColor(a.psp)}"></span><strong translate="no">${esc(pspName(a.psp))}</strong> ${badge(a.status)}</div>
+          <div class="muted small" style="margin-top:3px">${[
+            a.psp_reference && `<span class="mono" translate="no">${esc(a.psp_reference)}</span>`,
+            a.error_code && `<span class="mono" translate="no">${esc(a.error_code)}</span>`,
             a.poll_count != null && `${int(a.poll_count)} status polls`,
             a.status === 'UNKNOWN' && a.next_poll_at && timeEl(a.next_poll_at, 'until', abs(a.next_poll_at)),
           ].filter(Boolean).join(' · ')}</div></div>
-        <span class="muted small">${a.latency_ms != null ? int(a.latency_ms) + ' ms' : ''}</span></li>`).join('')}</ol>`
+        <span class="muted small">${a.latency_ms != null ? int(a.latency_ms) + ' ms' : ''}</span></li>`).join('')}</ol>`
     : '<p class="muted">No PSP attempt yet.</p>';
   const refundsHtml = det.refunds.length ? `<div class="table-wrap"><table><thead><tr><th scope="col">Created</th><th scope="col">Status</th><th scope="col" class="num">Amount</th><th scope="col">Reason</th></tr></thead><tbody>${det.refunds.map(r =>
       `<tr><td>${timeEl(r.created_at)}</td><td>${badge(r.status)}</td><td class="num">${esc(money(r.amount, p.currency))}</td><td>${esc(r.reason || r.error_code || '–')}</td></tr>`).join('')}</tbody></table></div>`
@@ -1258,25 +1355,24 @@ function renderDetail(det) {
     const ccy = j.lines[0].currency;
     const dr = j.lines.filter(l => l.amount > 0).reduce((s, l) => s + l.amount, 0);
     const cr = -j.lines.filter(l => l.amount < 0).reduce((s, l) => s + l.amount, 0);
-    return `<div class="journal"><div class="journal-head"><strong>${esc(j.kind[0] + j.kind.slice(1).toLowerCase())}</strong><span class="mono muted">${esc(ref)}</span></div>
+    return `<div class="journal"><div class="journal-head"><strong>${esc(j.kind[0] + j.kind.slice(1).toLowerCase())}</strong><span class="mono muted" translate="no">${esc(ref)}</span></div>
       <table class="money"><thead><tr><th scope="col">Account</th><th scope="col" class="num">Debit</th><th scope="col" class="num">Credit</th></tr></thead><tbody>
       ${j.lines.map(l => `<tr><td>${esc(accountName(l.account))}</td><td class="num">${l.amount > 0 ? esc(money(l.amount, l.currency)) : ''}</td><td class="num">${l.amount < 0 ? esc(money(-l.amount, l.currency)) : ''}</td></tr>`).join('')}
       <tr class="total-row"><td>${dr === cr ? `<span style="color:var(--good)">${icon('check')} Balanced</span>` : `<span style="color:var(--crit)">${icon('alert')} Unbalanced</span>`}</td><td class="num">${esc(money(dr, ccy))}</td><td class="num">${esc(money(cr, ccy))}</td></tr>
       </tbody></table></div>`;
   }).join('') : '<p class="muted">Nothing in the ledger yet. A payment is booked when it is captured.</p>';
-
   $('detailBody').innerHTML = `
     <section><dl class="kv">
-      <dt>Payment ID</dt><dd><span class="mono">${esc(p.id)}</span> <button class="icon-btn" type="button" data-copy="${esc(p.id)}" aria-label="Copy payment ID">${icon('copy')}</button></dd>
+      <dt>Payment ID</dt><dd><span class="mono" translate="no">${esc(p.id)}</span> ${copyBtn(p.id)}</dd>
       <dt>Created</dt><dd>${esc(abs(p.created_at))}</dd>
-      <dt>Merchant</dt><dd class="mono">${esc(p.merchant_id)}</dd>
-      ${p.merchant_reference ? `<dt>Merchant ref</dt><dd class="mono">${esc(p.merchant_reference)}</dd>` : ''}
-      <dt>PSP</dt><dd>${p.psp ? esc(pspName(p.psp)) + (p.psp_reference ? ` · <span class="mono">${esc(p.psp_reference)}</span>` : '') : '–'}</dd>
+      <dt>Merchant</dt><dd class="mono" translate="no">${esc(p.merchant_id)}</dd>
+      ${p.merchant_reference ? `<dt>Merchant Ref</dt><dd class="mono" translate="no">${esc(p.merchant_reference)}</dd>` : ''}
+      <dt>PSP</dt><dd translate="no">${p.psp ? esc(pspName(p.psp)) + (p.psp_reference ? ` · <span class="mono">${esc(p.psp_reference)}</span>` : '') : '–'}</dd>
       <dt>Captured</dt><dd>${esc(money(p.captured_amount, p.currency))}${p.fee_amount ? ` <span class="muted">(fee ${esc(money(p.fee_amount, p.currency))})</span>` : ''}</dd>
       ${p.refunded_amount ? `<dt>Refunded</dt><dd>${esc(money(p.refunded_amount, p.currency))}</dd>` : ''}
-      ${p.failure_code ? `<dt>Failure</dt><dd class="mono">${esc(p.failure_code)}</dd>` : ''}
+      ${p.failure_code ? `<dt>Failure</dt><dd class="mono" translate="no">${esc(p.failure_code)}</dd>` : ''}
     </dl></section>
-    <section><h3>PSP attempts</h3>${attemptsHtml}</section>
+    <section><h3>Path Through the PSPs</h3>${attemptsHtml}</section>
     <section><h3>Ledger</h3>${ledgerHtml}</section>
     <section><h3>Refunds</h3>${refundsHtml}</section>`;
 }
@@ -1295,7 +1391,7 @@ function renderChecks(books) {
   $('checks').innerHTML = CHECKS.map(([id, label]) => {
     const bad = by[id];
     return `<li>${bad ? icon('x-circle', 'bad') : icon('check-circle', 'ok')}<div><div>${esc(label)}</div>
-      ${bad ? `<ul>${bad.slice(0, 5).map(d => `<li class="mono">${esc(d)}</li>`).join('')}${bad.length > 5 ? `<li>and ${bad.length - 5} more</li>` : ''}</ul>` : ''}</div></li>`;
+      ${bad ? `<ul>${bad.slice(0, 5).map(d => `<li class="mono" translate="no">${esc(d)}</li>`).join('')}${bad.length > 5 ? `<li>and ${bad.length - 5} more</li>` : ''}</ul>` : ''}</div></li>`;
   }).join('');
 }
 function accountName(code) {
@@ -1320,12 +1416,10 @@ async function loadLedger() {
       html += `<tr class="group-row"><td colspan="3">${esc(label)}</td></tr>`;
       for (const b of rows) {
         if (b.balance > 0) dr += b.balance; else cr -= b.balance;
-        html += `<tr><td>${esc(accountName(b.code))}<span class="acct-code">${esc(b.code)}</span></td>
-          <td class="num">${b.balance > 0 ? esc(money(b.balance, ccy)) : ''}</td><td class="num">${b.balance < 0 ? esc(money(-b.balance, ccy)) : ''}</td></tr>`;
+        html += `<tr><td>${esc(accountName(b.code))}<span class="acct-code" translate="no">${esc(b.code)}</span></td><td class="num">${b.balance > 0 ? esc(money(b.balance, ccy)) : ''}</td><td class="num">${b.balance < 0 ? esc(money(-b.balance, ccy)) : ''}</td></tr>`;
       }
     }
-    html += `<tr class="total-row"><td>${dr === cr ? `<span style="color:var(--good)">${icon('check')} Debits equal credits</span>` : `<span style="color:var(--crit)">${icon('alert')} Out by ${esc(money(Math.abs(dr - cr), ccy))}</span>`}</td>
-      <td class="num">${esc(money(dr, ccy))}</td><td class="num">${esc(money(cr, ccy))}</td></tr>`;
+    html += `<tr class="total-row"><td>${dr === cr ? `<span style="color:var(--good)">${icon('check')} Debits equal credits</span>` : `<span style="color:var(--crit)">${icon('alert')} Out by ${esc(money(Math.abs(dr - cr), ccy))}</span>`}</td><td class="num">${esc(money(dr, ccy))}</td><td class="num">${esc(money(cr, ccy))}</td></tr>`;
   }
   $('trialRows').innerHTML = html || '<tr><td colspan="3"><div class="empty"><strong>No postings yet</strong>Accounts appear when the first payment is captured.</div></td></tr>';
   if (state.overview) renderChecks(state.overview.books);
@@ -1358,11 +1452,9 @@ async function loadBreaks() {
   const data = await api(`/admin/recon/runs/${encodeURIComponent(state.recon.run)}?${q}`);
   const r = data.run, items = data.items;
   $('breaksPanel').hidden = false;
-  // Chip counts come from the run's own summary, so they always agree with the runs table.
   const counts = { MISSING_IN_PSP: r.missing_in_psp, AMOUNT_MISMATCH: r.amount_mismatch, MISSING_IN_LEDGER: r.missing_in_ledger };
   const all = counts.MISSING_IN_PSP + counts.AMOUNT_MISMATCH + counts.MISSING_IN_LEDGER;
-  $('bucketChips').innerHTML = BUCKETS.map(([v, label]) =>
-    `<button type="button" class="chip" data-bucket="${v}" aria-pressed="${state.recon.bucket === v}">${esc(label)} <span class="n">${int(v ? counts[v] : all)}</span></button>`).join('');
+  $('bucketChips').innerHTML = BUCKETS.map(([v, label]) => `<button type="button" class="chip" data-bucket="${v}" aria-pressed="${state.recon.bucket === v}">${esc(label)} <span class="n">${int(v ? counts[v] : all)}</span></button>`).join('');
   const from = data.total ? data.offset + 1 : 0, to = data.offset + items.length;
   $('breaksSub').textContent = `${pspName(r.psp)} · ${r.settlement_date} · ${int(from)}–${int(to)} of ${int(data.total)}`;
   const label = { MISSING_IN_PSP: ['warn', 'Missing from file'], AMOUNT_MISMATCH: ['crit', 'Amount mismatch'], MISSING_IN_LEDGER: ['crit', 'Missing in ledger'] };
@@ -1371,24 +1463,121 @@ async function loadBreaks() {
     const diff = i.ledger_amount != null && i.psp_amount != null ? i.psp_amount - i.ledger_amount : null;
     return `<tr${i.payment_id ? ` class="row-link${state.detail.id === i.payment_id ? ' is-open' : ''}" data-payment="${esc(i.payment_id)}"` : ''}>
       <td class="lead"><span class="badge ${cls}">${icon(cls === 'crit' ? 'x-circle' : 'alert')}${esc(txt)}</span>${i.resolution === 'AUTO_RESOLVED' ? ' <span class="badge good">' + icon('check') + 'Auto-fixed</span>' : ''}</td>
-      <td class="mono" data-label="PSP ref">${esc(i.psp_reference || '–')}</td>
-      <td data-label="Payment">${i.payment_id ? `<a class="id-link" href="${esc(payHref(i.payment_id))}">${esc(tailId(i.payment_id))}</a>` : '<span class="muted">not in ledger</span>'}</td>
+      <td class="mono" data-label="PSP ref" translate="no">${esc(i.psp_reference || '–')}</td>
+      <td data-label="Payment">${i.payment_id ? `<a class="id-link" translate="no" href="${esc(payHref(i.payment_id))}">${esc(tailId(i.payment_id))}</a>` : '<span class="muted">not in ledger</span>'}</td>
       <td class="num" data-label="Ledger">${i.ledger_amount != null ? esc(money(i.ledger_amount)) : '–'}</td>
       <td class="num" data-label="PSP file">${i.psp_amount != null ? esc(money(i.psp_amount)) : '–'}</td>
       <td class="num ${diff ? 'diff' : 'muted'}" ${diff ? 'data-label="Difference"' : ''}>${diff ? (diff > 0 ? '+' : '−') + esc(money(Math.abs(diff))) : ''}</td>
       <td class="muted">${i.bucket === 'AMOUNT_MISMATCH' ? '' : esc(i.details || '')}</td></tr>`;
   }).join('') : '<tr><td colspan="7"><div class="empty"><strong>No breaks here</strong>Every settlement-file row in this filter matched the ledger.</div></td></tr>';
   $('breaksMore').innerHTML = data.total > PAGE
-    ? `<button class="btn compact" type="button" data-page="-1" ${data.offset === 0 ? 'disabled' : ''}>Previous ${PAGE}</button>
-       <span class="muted">${int(from)}–${int(to)} of ${int(data.total)}</span>
-       <button class="btn compact" type="button" data-page="1" ${to >= data.total ? 'disabled' : ''}>Next ${PAGE}</button>` : '';
+    ? `<button class="btn compact" type="button" data-page="-1" ${data.offset === 0 ? 'disabled' : ''}>Previous ${PAGE}</button><span class="muted">${int(from)}–${int(to)} of ${int(data.total)}</span><button class="btn compact" type="button" data-page="1" ${to >= data.total ? 'disabled' : ''}>Next ${PAGE}</button>` : '';
 }
 
-/* ================================================================= events */
-$('tablist').addEventListener('click', (e) => {
-  const tab = e.target.closest('[role="tab"]');
-  if (tab) go(tab.dataset.view);
+/* ================================================================= command palette (instant: keyboard-opened UI never animates) */
+const COMMANDS = () => [
+  { group: 'Go to', label: 'Overview', icon: 'arrow', run: () => go('overview') },
+  { group: 'Go to', label: 'Payments', icon: 'arrow', run: () => go('payments') },
+  { group: 'Go to', label: 'Ledger', icon: 'scale', run: () => go('ledger') },
+  { group: 'Go to', label: 'Reconciliation', icon: 'arrow', run: () => go('recon') },
+  { group: 'Filter', label: 'Payments with unknown outcome', icon: 'alert', run: () => { state.payments.status = 'UNKNOWN'; state.payments.q = ''; go('payments'); } },
+  { group: 'Filter', label: 'Failed payments', icon: 'x-circle', run: () => { state.payments.status = 'FAILED'; state.payments.q = ''; go('payments'); } },
+  ...((state.overview?.psps || []).map(p => ({ group: 'Filter', label: `Focus ${pspName(p.psp)} in the traffic chart`, icon: 'route', run: () => { state.focus = p.psp; go('overview'); } }))),
+  { group: 'Actions', label: 'Ask PSPs about unknown outcomes now', icon: 'refresh', run: () => $('pollNow').click() },
+  { group: 'Actions', label: state.paused ? 'Resume live updates' : 'Pause live updates', icon: state.paused ? 'play' : 'pause', run: () => $('pauseBtn').click() },
+  { group: 'Actions', label: 'Switch theme', icon: 'theme', run: () => $('themeBtn').click() },
+];
+let paletteItems = [], paletteIndex = 0;
+function openPalette() {
+  const d = $('palette');
+  if (d.open) return;
+  $('paletteInput').value = '';
+  renderPalette();
+  d.showModal();
+  $('paletteInput').focus();
+}
+function renderPalette() {
+  const q = $('paletteInput').value.trim().toLowerCase();
+  const items = COMMANDS().filter(c => !q || c.label.toLowerCase().includes(q) || c.group.toLowerCase().includes(q));
+  if (q && /^[0-9a-f-]{6,}$/.test(q)) {
+    const full = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(q);
+    items.unshift(full
+      ? { group: 'Payment', label: `Open payment ${tailId(q)}`, icon: 'arrow', run: () => { state.detail.pushed = true; location.hash = payHref(q); } }
+      : { group: 'Payment', label: `Search payments for “${q}”`, icon: 'search', run: () => { state.payments.q = q; state.payments.status = ''; $('q').value = q; go('payments'); } });
+  } else if (q) items.push({ group: 'Payment', label: `Search payments for “${q}”`, icon: 'search', run: () => { state.payments.q = q; state.payments.status = ''; $('q').value = q; go('payments'); } });
+  paletteItems = items; paletteIndex = 0;
+  let html = '', lastGroup = null;
+  items.forEach((c, i) => {
+    if (c.group !== lastGroup) { html += `<li class="palette-group" role="presentation">${esc(c.group)}</li>`; lastGroup = c.group; }
+    html += `<li class="palette-item" role="option" id="cmd-${i}" data-i="${i}" aria-selected="${i === 0}">${icon(c.icon)}<span>${esc(c.label)}</span></li>`;
+  });
+  $('paletteList').innerHTML = html || '<li class="palette-group" role="presentation">No matching command</li>';
+  $('paletteInput').setAttribute('aria-activedescendant', items.length ? 'cmd-0' : '');
+}
+function movePalette(delta) {
+  if (!paletteItems.length) return;
+  paletteIndex = (paletteIndex + delta + paletteItems.length) % paletteItems.length;
+  for (const li of $('paletteList').querySelectorAll('.palette-item')) li.setAttribute('aria-selected', String(+li.dataset.i === paletteIndex));
+  const el = $('cmd-' + paletteIndex); el.scrollIntoView({ block: 'nearest' });
+  $('paletteInput').setAttribute('aria-activedescendant', el.id);
+}
+function runPalette(i = paletteIndex) { const c = paletteItems[i]; if (!c) return; $('palette').close(); c.run(); }
+$('paletteInput').addEventListener('input', renderPalette);
+$('paletteInput').addEventListener('keydown', (e) => {
+  if (e.key === 'ArrowDown') { e.preventDefault(); movePalette(1); }
+  else if (e.key === 'ArrowUp') { e.preventDefault(); movePalette(-1); }
+  else if (e.key === 'Enter') { e.preventDefault(); runPalette(); }
 });
+$('paletteList').addEventListener('click', (e) => { const li = e.target.closest('.palette-item'); if (li) runPalette(+li.dataset.i); });
+$('palette').addEventListener('click', (e) => { if (e.target === $('palette')) $('palette').close(); });
+$('cmdkBtn').addEventListener('click', openPalette);
+
+/* ================================================================= hold-to-confirm (routing reset) */
+(function holdToConfirm() {
+  // The action runs off a timer; the fill is only its picture. (An animation that never finishes, e.g. in a
+  // background tab, must not decide whether a reset happens.)
+  const HOLD_MS = 1500;
+  const btn = $('resetRouting'), fill = btn.querySelector('.hold-fill'), label = btn.querySelector('.hold-label');
+  let timer = null, anim = null, startedAt = 0, running = false;
+  const start = (e) => {
+    if (timer || running || btn.disabled) return;
+    if (e.type === 'keydown') { if (e.repeat || (e.key !== ' ' && e.key !== 'Enter')) return; e.preventDefault(); }
+    startedAt = performance.now();
+    btn.classList.add('holding');
+    anim = fill.animate([{ clipPath: 'inset(0 100% 0 0)' }, { clipPath: 'inset(0 0 0 0)' }], { duration: HOLD_MS, easing: 'linear', fill: 'forwards' });
+    timer = setTimeout(fire, HOLD_MS);
+  };
+  const fire = async () => {
+    timer = null; running = true;
+    label.textContent = 'Resetting…';
+    try { await api('/admin/routing/reset', { method: 'POST' }); toast('Routing statistics reset. All breakers closed.'); schedule(0); }
+    catch (err) { toast(`Reset failed: ${err.message}`, 'crit'); }
+    finally {
+      btn.classList.remove('holding');
+      anim?.cancel(); anim = null;
+      fill.animate([{ clipPath: 'inset(0 0 0 0)' }, { clipPath: 'inset(0 0 0 100%)' }], { duration: 250, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' });
+      label.textContent = 'Hold to Reset Stats';
+      running = false;
+    }
+  };
+  const cancel = (e) => {
+    if (e && e.type === 'keyup' && e.key !== ' ' && e.key !== 'Enter') return;
+    if (!timer) return;
+    clearTimeout(timer); timer = null;
+    const progress = Math.min(1, (performance.now() - startedAt) / HOLD_MS);
+    anim?.cancel(); anim = null; btn.classList.remove('holding');
+    // release is snappy: slide back from wherever the hold reached
+    fill.animate([{ clipPath: `inset(0 ${100 - progress * 100}% 0 0)` }, { clipPath: 'inset(0 100% 0 0)' }], { duration: 200, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' });
+    if (progress < 0.3 && e && e.type === 'pointerup') toast('Keep holding to reset the routing stats.', 'crit');
+  };
+  btn.addEventListener('pointerdown', start);
+  btn.addEventListener('keydown', start);
+  for (const ev of ['pointerup', 'pointerleave', 'pointercancel', 'keyup', 'blur']) btn.addEventListener(ev, cancel);
+  btn.addEventListener('click', (e) => e.preventDefault());
+})();
+
+/* ================================================================= events */
+$('tablist').addEventListener('click', (e) => { const tab = e.target.closest('[role="tab"]'); if (tab) go(tab.dataset.view); });
 $('tablist').addEventListener('keydown', (e) => {
   if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
   const tabs = [...document.querySelectorAll('[role="tab"]')];
@@ -1401,9 +1590,11 @@ window.addEventListener('popstate', route);
 window.addEventListener('hashchange', route);
 
 document.addEventListener('click', (e) => {
-  const copyBtn = e.target.closest('[data-copy]');
-  if (copyBtn) { e.preventDefault(); e.stopPropagation(); copy(copyBtn.dataset.copy); return; }
+  const cp = e.target.closest('[data-copy]');
+  if (cp) { e.preventDefault(); e.stopPropagation(); copy(cp.dataset.copy, cp); return; }
   if (e.target.closest('[data-jump]')) { $('h-attention').scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
+  const lf = e.target.closest('[data-focus]');
+  if (lf) { state.focus = state.focus === lf.dataset.focus ? null : lf.dataset.focus; go('overview', viewParams('overview'), { replace: true }); renderChart(state.overview); renderOverview(state.overview); return; }
   const chip = e.target.closest('[data-status]');
   if (chip) { state.payments.status = chip.dataset.status; state.payments.older = false; state.payments.sig = ''; go('payments'); return; }
   const bucket = e.target.closest('[data-bucket]');
@@ -1414,21 +1605,16 @@ document.addEventListener('click', (e) => {
   if (e.target.closest('[data-live]')) { state.payments.older = false; state.payments.sig = ''; loadPayments(true).catch(err => toast(err.message, 'crit')); return; }
   const older = e.target.closest('[data-older]');
   if (older) { loadOlder(older).catch(err => toast(err.message, 'crit')); return; }
-  // A link to a payment: the first open pushes one history entry (so Close = Back); switching payments while
-  // the sheet is already open replaces it, so one Esc always closes, however many payments you looked at.
   const link = e.target.closest('a.id-link');
   if (link) {
     const href = link.getAttribute('href');
-    if (/[?&]pay=/.test(href)) {
-      if ($('detail').open) { e.preventDefault(); history.replaceState(null, '', href); route(); }
-      else state.detail.pushed = true;
-    }
+    if (/[?&]pay=/.test(href)) { if ($('detail').open) { e.preventDefault(); history.replaceState(null, '', href); route(); } else state.detail.pushed = true; }
     return;
   }
   if (e.target.closest('a, button, input, select, summary')) return;
   const run = e.target.closest('tr[data-run]');
   if (run) { go('recon', new URLSearchParams({ run: run.dataset.run })); return; }
-  const row = e.target.closest('tr[data-payment]');
+  const row = e.target.closest('[data-payment]');
   if (row && !hasSelectionIn(row)) {
     const href = payHref(row.dataset.payment);
     if ($('detail').open) { history.replaceState(null, '', href); route(); }
@@ -1436,9 +1622,11 @@ document.addEventListener('click', (e) => {
   }
 });
 document.addEventListener('keydown', (e) => {
-  if ($('confirm').open) return;
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); $('palette').open ? $('palette').close() : openPalette(); return; }
+  if ($('confirm').open || $('palette').open) return;
   if (e.key === 'Escape' && $('detail').open) { e.preventDefault(); closeDetail(); return; }
   if (e.target instanceof Element && e.target.closest('input, select, textarea')) return;
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
   if ($('detail').open && (e.key === 'j' || e.key === 'k')) { stepDetail(e.key === 'j' ? 1 : -1); return; }
   if (e.key === '/') { e.preventDefault(); if (state.view !== 'payments') go('payments'); $('q').focus(); $('q').select(); }
 });
@@ -1446,19 +1634,14 @@ document.addEventListener('keydown', (e) => {
 $('searchForm').addEventListener('submit', (e) => {
   e.preventDefault();
   state.payments.q = $('q').value.trim(); state.payments.older = false; state.payments.sig = '';
-  go('payments');
-  loadPayments(true).catch(err => toast(err.message, 'crit'));
+  go('payments'); loadPayments(true).catch(err => toast(err.message, 'crit'));
 });
 let searchDebounce;
-$('q').addEventListener('input', () => {
-  clearTimeout(searchDebounce);
-  searchDebounce = setTimeout(() => { if ($('q').value.trim() === '' && state.payments.q) $('searchForm').requestSubmit(); }, 300);
-});
+$('q').addEventListener('input', () => { clearTimeout(searchDebounce); searchDebounce = setTimeout(() => { if ($('q').value.trim() === '' && state.payments.q) $('searchForm').requestSubmit(); }, 300); });
 
 $('detailClose').addEventListener('click', closeDetail);
 $('detailPrev').addEventListener('click', () => stepDetail(-1));
 $('detailNext').addEventListener('click', () => stepDetail(1));
-
 $('windowSel').addEventListener('change', () => { state.windowMin = +$('windowSel').value; schedule(0); });
 $('trafficTable').addEventListener('toggle', () => { if ($('trafficTable').open && state.overview) renderTrafficTable(state.overview, state.overview.psps.map(p => p.psp)); });
 
@@ -1470,24 +1653,10 @@ $('strategySel').addEventListener('change', async (e) => {
     next === 'THOMPSON'
       ? 'New payments will be routed by sampling each PSP’s success odds. Strong PSPs still win most traffic, but weaker ones keep getting a small share so a recovery is noticed. Payments already in flight are not affected.'
       : 'New payments will always go to the PSP with the best recent success rate. A PSP that loses traffic gets few new samples, so a recovery can take up to 5 minutes to notice. Payments already in flight are not affected.',
-    'Change routing');
+    'Change Routing');
   if (!ok) { e.target.value = current; return; }
-  try {
-    await api('/admin/routing/strategy', { method: 'PUT', body: JSON.stringify({ strategy: next }) });
-    toast(`Routing now uses ${names[next]}.`);
-    schedule(0);
-  } catch (err) { e.target.value = current; toast(`Routing unchanged: ${err.message}`, 'crit'); }
-});
-$('resetRouting').addEventListener('click', async (e) => {
-  const btn = e.currentTarget;
-  const ok = await confirmAction('Reset routing statistics?',
-    'The router forgets the last 5 minutes of success rates and closes every circuit breaker. During an incident this sends traffic straight back to a failing PSP until it fails again. Only reset after the PSP has recovered.',
-    'Reset statistics', true);
-  if (!ok) return;
-  await busy(btn, async () => {
-    try { await api('/admin/routing/reset', { method: 'POST' }); toast('Routing statistics reset. All breakers closed.'); schedule(0); }
-    catch (err) { toast(`Reset failed: ${err.message}`, 'crit'); }
-  });
+  try { await api('/admin/routing/strategy', { method: 'PUT', body: JSON.stringify({ strategy: next }) }); toast(`Routing now uses ${names[next]}.`); schedule(0); }
+  catch (err) { e.target.value = current; toast(`Routing unchanged: ${err.message}`, 'crit'); }
 });
 $('pollNow').addEventListener('click', (e) => busy(e.currentTarget, async () => {
   try {
@@ -1496,7 +1665,6 @@ $('pollNow').addEventListener('click', (e) => busy(e.currentTarget, async () => 
     schedule(0);
   } catch (err) { toast(`Could not poll the PSPs: ${err.message}`, 'crit'); }
 }));
-
 $('reconForm').addEventListener('submit', (e) => {
   e.preventDefault();
   const btn = $('reconRun');
@@ -1513,19 +1681,18 @@ $('reconForm').addEventListener('submit', (e) => {
     finally { btn.textContent = 'Reconcile'; }
   });
 });
-
 $('pauseBtn').addEventListener('click', () => {
   state.paused = !state.paused;
   const b = $('pauseBtn');
   b.setAttribute('aria-pressed', String(state.paused));
-  b.innerHTML = state.paused ? `${icon('play')}<span>Resume</span>` : `${icon('pause')}<span>Pause</span>`;
+  b.innerHTML = icon(state.paused ? 'play' : 'pause');
   b.setAttribute('aria-label', state.paused ? 'Resume live updates' : 'Pause live updates');
-  renderLive();
-  schedule(state.paused ? undefined : 0);
+  b.title = b.getAttribute('aria-label');
+  renderLive(); schedule(state.paused ? undefined : 0);
 });
 $('themeBtn').addEventListener('click', () => { theme = THEMES[(THEMES.indexOf(theme) + 1) % THEMES.length]; applyTheme(); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden) schedule(0); });
-new ResizeObserver(() => { if (state.overview && state.view === 'overview') renderChart(state.overview); }).observe($('chart'));
+new ResizeObserver(() => { if (state.overview && state.view === 'overview') renderChart(state.overview); moveInk(); }).observe($('chart'));
 const shell = document.querySelector('.shell'), tabsEl = document.querySelector('.tabs');
 const placeSticky = () => {
   const pinned = getComputedStyle(shell).position === 'sticky';
@@ -1533,17 +1700,17 @@ const placeSticky = () => {
   document.documentElement.style.setProperty('--stick', ((pinned ? shell.offsetHeight : 0) + tabsEl.offsetHeight) + 'px');
 };
 new ResizeObserver(placeSticky).observe(shell);
-window.addEventListener('resize', placeSticky);
+window.addEventListener('resize', () => { placeSticky(); moveInk(); });
+document.fonts?.ready.then(moveInk);
 
 /* ================================================================= boot */
 (function boot() {
   const host = location.hostname;
   $('env').textContent = /^(localhost|127\.|\[::1\])/.test(host) ? 'local' : host.split('.')[0];
-  const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
-  $('footer').innerHTML = `Times are shown in your browser’s time zone (${esc(tz)}). Amounts are converted from minor units. Settlement dates are UTC days.`;
-  // Default to the last closed UTC day: today's file is not final, so reconciling it creates false breaks.
+  const key = isMac ? '⌘ K' : 'Ctrl K';
+  $('cmdkKey').textContent = key; $('footCmdk').textContent = key;
+  $('footNote').textContent = `Times in your browser’s zone (${Intl.DateTimeFormat().resolvedOptions().timeZone}). Amounts converted from minor units. Settlement dates are UTC days.`;
   $('reconDate').value = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
-  $('pauseBtn').setAttribute('aria-label', 'Pause live updates');
   applyTheme();
   route();
   api('/admin/routing').then(r => {
