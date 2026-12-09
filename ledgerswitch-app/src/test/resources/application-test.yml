@@ -9,6 +9,7 @@ ledgerswitch:
   resolver:
     enabled: false
     not-found-grace: 0s
+    first-poll-delay: 0s
   recon:
     enabled: false
   psp:
