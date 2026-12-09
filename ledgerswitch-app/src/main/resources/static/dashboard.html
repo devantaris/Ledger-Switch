@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LedgerSwitch Ops</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --card: #fff; --ink: #1d232b; --muted: #66707c; --line: #e3e6ea;
+    --ok: #1f8a4c; --warn: #b7791f; --bad: #c53030; --accent: #2b5fd9;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #111418; --card: #1a1f25; --ink: #e6e9ed; --muted: #9aa4af; --line: #2a3139; --accent: #7aa2ff; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.45 system-ui, -apple-system, Segoe UI, sans-serif; background: var(--bg); color: var(--ink); }
+  header { display: flex; align-items: center; gap: 12px; padding: 14px 20px; border-bottom: 1px solid var(--line); background: var(--card); }
+  header h1 { font-size: 16px; margin: 0; }
+  header .muted { margin-left: auto; }
+  main { display: grid; gap: 16px; padding: 16px 20px; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); }
+  section { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; overflow-x: auto; }
+  section.wide { grid-column: 1 / -1; }
+  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 0 0 10px; }
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  th { color: var(--muted); font-weight: 500; font-size: 12px; }
+  td.num, th.num { text-align: right; }
+  .pill { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 12px; border: 1px solid currentColor; }
+  .ok { color: var(--ok); } .warn { color: var(--warn); } .bad { color: var(--bad); }
+  .muted { color: var(--muted); }
+  button, select { font: inherit; padding: 4px 10px; border-radius: 6px; border: 1px solid var(--line); background: var(--card); color: var(--ink); cursor: pointer; }
+  button:hover { border-color: var(--accent); }
+  .row { display: flex; gap: 8px; align-items: center; margin-bottom: 10px; flex-wrap: wrap; }
+  .bar { height: 8px; background: var(--line); border-radius: 4px; min-width: 80px; }
+  .bar > span { display: block; height: 100%; border-radius: 4px; background: var(--accent); }
+  code { font-size: 12px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>LedgerSwitch Ops</h1>
+  <span id="invariants" class="pill muted">checking ledger…</span>
+  <span class="muted" id="updated"></span>
+</header>
+<main>
+  <section>
+    <h2>Routing</h2>
+    <div class="row">
+      <label class="muted" for="strategy">Strategy</label>
+      <select id="strategy"><option>SUCCESS_RATE</option><option>THOMPSON</option></select>
+      <button id="resetRouting">Reset stats</button>
+    </div>
+    <table><thead><tr><th>PSP</th><th>Breaker</th><th>Success (5 min)</th><th class="num">OK</th><th class="num">Fail</th><th class="num">Avg ms</th></tr></thead>
+      <tbody id="routing"></tbody></table>
+  </section>
+  <section>
+    <h2>Ledger balances (paise, debit +)</h2>
+    <table><thead><tr><th>Account</th><th>Type</th><th class="num">Balance</th></tr></thead><tbody id="balances"></tbody></table>
+  </section>
+  <section class="wide">
+    <h2>Recent payments</h2>
+    <div class="row">
+      <select id="statusFilter"><option value="">All statuses</option>
+        <option>CAPTURED</option><option>AUTHORIZED</option><option>UNKNOWN</option><option>FAILED</option>
+        <option>PARTIALLY_REFUNDED</option><option>REFUNDED</option></select>
+      <button id="runResolver">Run UNKNOWN resolver</button>
+    </div>
+    <table><thead><tr><th>Created</th><th>Payment</th><th>Status</th><th class="num">Amount</th><th>PSP</th><th>PSP ref</th><th>Failure</th></tr></thead>
+      <tbody id="payments"></tbody></table>
+  </section>
+  <section class="wide">
+    <h2>Reconciliation</h2>
+    <div class="row"><button id="runRecon">Reconcile today</button></div>
+    <table><thead><tr><th>Started</th><th>PSP</th><th>Date</th><th>Status</th><th class="num">Rows</th><th class="num">Matched</th>
+      <th class="num">Missing in ledger</th><th class="num">Auto-fixed</th><th class="num">Missing in PSP</th><th class="num">Amount mismatch</th></tr></thead>
+      <tbody id="recon"></tbody></table>
+  </section>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const fmt = (n) => Number(n).toLocaleString('en-IN');
+const esc = (s) => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const statusClass = (s) => ({CAPTURED:'ok', REFUNDED:'ok', PARTIALLY_REFUNDED:'ok', AUTHORIZED:'warn', UNKNOWN:'warn',
+  PROCESSING:'warn', FAILED:'bad', CLOSED:'ok', HALF_OPEN:'warn', OPEN:'bad', COMPLETED:'ok'}[s] || 'muted');
+async function api(path, opts) { const r = await fetch(path, opts); if (!r.ok) throw new Error(path + ' ' + r.status); return r.json(); }
+
+async function refresh() {
+  try {
+    const [routing, balances, inv, payments, recon] = await Promise.all([
+      api('/admin/routing'), api('/admin/ledger/balances'), api('/admin/ledger/invariants'),
+      api('/admin/payments?limit=25' + ($('statusFilter').value ? '&status=' + $('statusFilter').value : '')),
+      api('/admin/recon/runs?limit=10')]);
+    $('strategy').value = routing.strategy;
+    $('routing').innerHTML = routing.psps.map(p => `<tr><td>${esc(p.psp)}</td>
+      <td><span class="pill ${statusClass(p.circuit_breaker)}">${esc(p.circuit_breaker)}</span></td>
+      <td><div class="bar"><span style="width:${(p.smoothed_success_rate * 100).toFixed(1)}%"></span></div>
+          <span class="muted">${(p.smoothed_success_rate * 100).toFixed(1)}%</span></td>
+      <td class="num">${fmt(p.successes)}</td><td class="num">${fmt(p.failures)}</td><td class="num">${fmt(p.avg_latency_ms)}</td></tr>`).join('');
+    $('balances').innerHTML = balances.map(b => `<tr><td><code>${esc(b.code)}</code></td><td class="muted">${esc(b.type)}</td>
+      <td class="num">${fmt(b.balance)}</td></tr>`).join('');
+    const inv$ = $('invariants');
+    inv$.textContent = inv.ok ? 'Ledger invariants hold' : inv.violations.length + ' invariant violation(s)';
+    inv$.className = 'pill ' + (inv.ok ? 'ok' : 'bad');
+    $('payments').innerHTML = payments.map(p => `<tr><td class="muted">${esc(new Date(p.created_at).toLocaleTimeString())}</td>
+      <td><code>${esc(p.id.slice(0, 13))}…</code></td><td><span class="pill ${statusClass(p.status)}">${esc(p.status)}</span></td>
+      <td class="num">${fmt(p.amount)} ${esc(p.currency)}</td><td>${esc(p.psp)}</td><td><code>${esc(p.psp_reference)}</code></td>
+      <td class="bad">${esc(p.failure_code)}</td></tr>`).join('') || '<tr><td colspan="7" class="muted">No payments yet</td></tr>';
+    $('recon').innerHTML = recon.map(r => `<tr><td class="muted">${esc(new Date(r.started_at).toLocaleString())}</td><td>${esc(r.psp)}</td>
+      <td>${esc(r.settlement_date)}</td><td><span class="pill ${statusClass(r.status)}">${esc(r.status)}</span></td>
+      <td class="num">${r.file_rows}</td><td class="num">${r.matched}</td><td class="num">${r.missing_in_ledger}</td>
+      <td class="num">${r.auto_resolved}</td><td class="num">${r.missing_in_psp}</td><td class="num">${r.amount_mismatch}</td></tr>`).join('')
+      || '<tr><td colspan="10" class="muted">No runs yet</td></tr>';
+    $('updated').textContent = 'updated ' + new Date().toLocaleTimeString();
+  } catch (e) { $('updated').textContent = 'error: ' + e.message; }
+}
+
+$('strategy').onchange = () => api('/admin/routing/strategy', {method: 'PUT', headers: {'Content-Type': 'application/json'},
+  body: JSON.stringify({strategy: $('strategy').value})}).then(refresh);
+$('resetRouting').onclick = () => api('/admin/routing/reset', {method: 'POST'}).then(refresh);
+$('runResolver').onclick = () => api('/admin/resolver/run', {method: 'POST'}).then(refresh);
+$('runRecon').onclick = () => api('/admin/recon/runs', {method: 'POST'}).then(refresh);
+$('statusFilter').onchange = refresh;
+refresh();
+setInterval(refresh, 2000);
+</script>
+</body>
+</html>
