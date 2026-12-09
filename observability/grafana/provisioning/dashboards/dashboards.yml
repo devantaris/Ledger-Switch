@@ -1,0 +1,7 @@
+apiVersion: 1
+providers:
+  - name: ledgerswitch
+    folder: LedgerSwitch
+    type: file
+    options:
+      path: /var/lib/grafana/dashboards

@@ -97,6 +97,13 @@ public class ReconciliationService {
         return summary(runId).orElseThrow();
     }
 
+    /** One classified settlement-file row (or ledger-only payment), written in a later batch. */
+    private record Decision(Bucket bucket, Resolution resolution, String pspReference, String merchantReference,
+                            Payment payment, Long pspAmount, String details, boolean settle) {
+    }
+
+    private static final int WRITE_BATCH = 500;
+
     private void reconcile(UUID runId, String psp, LocalDate date) {
         List<SettlementRow> rows = gateway.settlement(psp, date);
         OffsetDateTime from = date.atStartOfDay().atOffset(ZoneOffset.UTC);
@@ -104,62 +111,62 @@ public class ReconciliationService {
                 .filter(p -> p.pspReference() != null)
                 .collect(Collectors.toMap(Payment::pspReference, Function.identity(), (a, b) -> a));
 
-        Map<Bucket, Integer> counts = new HashMap<>();
-        int autoResolved = 0;
+        // Pass 1: classify. May call the PSP status API, so it runs outside any transaction.
+        List<Decision> decisions = new java.util.ArrayList<>(rows.size() + 16);
         Set<String> seen = new HashSet<>();
-
         for (SettlementRow row : rows) {
             seen.add(row.pspReference());
             Payment p = ours.get(row.pspReference());
-            Bucket bucket;
-            Resolution resolution;
-            String details = null;
-
             if (p == null) {
-                bucket = Bucket.MISSING_IN_LEDGER;
                 Optional<Payment> fixed = autoResolve(psp, row);
                 if (fixed.isPresent() && fixed.get().amount() == row.amount()) {
-                    p = fixed.get();
-                    settle(p, row);
-                    resolution = Resolution.AUTO_RESOLVED;
-                    details = "resolved via PSP status API";
-                    autoResolved++;
+                    decisions.add(new Decision(Bucket.MISSING_IN_LEDGER, Resolution.AUTO_RESOLVED, row.pspReference(),
+                            row.merchantReference(), fixed.get(), row.amount(), "resolved via PSP status API", true));
                 } else {
-                    resolution = Resolution.OPEN;
-                    details = fixed.isPresent() ? "resolved but amount differs" : "no matching capture in ledger";
+                    decisions.add(new Decision(Bucket.MISSING_IN_LEDGER, Resolution.OPEN, row.pspReference(),
+                            row.merchantReference(), fixed.orElse(null), row.amount(),
+                            fixed.isPresent() ? "resolved but amount differs" : "no matching capture in ledger", false));
                 }
             } else if (p.amount() != row.amount()) {
-                bucket = Bucket.AMOUNT_MISMATCH;
-                resolution = Resolution.OPEN;
-                details = "ledger " + p.amount() + " vs psp " + row.amount();
+                decisions.add(new Decision(Bucket.AMOUNT_MISMATCH, Resolution.OPEN, row.pspReference(),
+                        row.merchantReference(), p, row.amount(), "ledger " + p.amount() + " vs psp " + row.amount(),
+                        false));
             } else {
-                bucket = Bucket.MATCHED;
-                resolution = Resolution.NONE_NEEDED;
-                settle(p, row);
+                decisions.add(new Decision(Bucket.MATCHED, Resolution.NONE_NEEDED, row.pspReference(),
+                        row.merchantReference(), p, row.amount(), null, true));
             }
-            counts.merge(bucket, 1, Integer::sum);
-            insertItem(runId, bucket, resolution, row.pspReference(), row.merchantReference(),
-                    p == null ? null : p.id(), p == null ? null : p.amount(), row.amount(), details);
         }
-
         for (Payment p : ours.values()) {
             if (!seen.contains(p.pspReference())) {
-                counts.merge(Bucket.MISSING_IN_PSP, 1, Integer::sum);
-                insertItem(runId, Bucket.MISSING_IN_PSP, Resolution.OPEN, p.pspReference(), null, p.id(), p.amount(),
-                        null, "captured in ledger but absent from settlement file");
+                decisions.add(new Decision(Bucket.MISSING_IN_PSP, Resolution.OPEN, p.pspReference(), null, p, null,
+                        "captured in ledger but absent from settlement file", false));
             }
         }
 
+        // Pass 2: write settlement journals and recon items in batches (one commit per batch, not per row).
+        for (int i = 0; i < decisions.size(); i += WRITE_BATCH) {
+            List<Decision> batch = decisions.subList(i, Math.min(decisions.size(), i + WRITE_BATCH));
+            tx.executeWithoutResult(s -> batch.forEach(d -> {
+                if (d.settle()) {
+                    settle(d.payment(), d.pspReference(), d.pspAmount());
+                }
+                insertItem(runId, d);
+            }));
+        }
+
+        Map<Bucket, Long> counts = decisions.stream().collect(Collectors.groupingBy(Decision::bucket,
+                Collectors.counting()));
+        long autoResolved = decisions.stream().filter(d -> d.resolution() == Resolution.AUTO_RESOLVED).count();
         jdbc.sql("""
                 UPDATE recon_runs SET status = 'COMPLETED', file_rows = :rows, matched = :m, missing_in_ledger = :ml,
                        missing_in_psp = :mp, amount_mismatch = :am, auto_resolved = :ar, finished_at = now()
                  WHERE id = :id
                 """)
                 .param("rows", rows.size())
-                .param("m", counts.getOrDefault(Bucket.MATCHED, 0))
-                .param("ml", counts.getOrDefault(Bucket.MISSING_IN_LEDGER, 0))
-                .param("mp", counts.getOrDefault(Bucket.MISSING_IN_PSP, 0))
-                .param("am", counts.getOrDefault(Bucket.AMOUNT_MISMATCH, 0))
+                .param("m", counts.getOrDefault(Bucket.MATCHED, 0L))
+                .param("ml", counts.getOrDefault(Bucket.MISSING_IN_LEDGER, 0L))
+                .param("mp", counts.getOrDefault(Bucket.MISSING_IN_PSP, 0L))
+                .param("am", counts.getOrDefault(Bucket.AMOUNT_MISMATCH, 0L))
                 .param("ar", autoResolved)
                 .param("id", runId).update();
         log.info("Recon {} {}: {} rows, {}", psp, date, rows.size(), counts);
@@ -181,26 +188,27 @@ public class ReconciliationService {
                 .filter(p -> p.status().isCaptured() && row.pspReference().equals(p.pspReference()));
     }
 
-    private void settle(Payment p, SettlementRow row) {
-        tx.executeWithoutResult(s -> ledger.post(
-                JournalRequest.builder("settlement:" + p.psp() + ":" + row.pspReference(), JournalKind.SETTLEMENT)
-                        .payment(p.id())
-                        .description("Settlement of " + row.pspReference())
-                        .debit(Accounts.bankCash(p.currency()), row.amount())
-                        .credit(Accounts.pspReceivable(p.psp(), p.currency()), row.amount())
-                        .build()));
+    /** Bank cash up, PSP receivable down. Joins the batch transaction; idempotent by reference. */
+    private void settle(Payment p, String pspReference, long amount) {
+        ledger.post(JournalRequest.builder("settlement:" + p.psp() + ":" + pspReference, JournalKind.SETTLEMENT)
+                .payment(p.id())
+                .description("Settlement of " + pspReference)
+                .debit(Accounts.bankCash(p.currency()), amount)
+                .credit(Accounts.pspReceivable(p.psp(), p.currency()), amount)
+                .build());
     }
 
-    private void insertItem(UUID runId, Bucket bucket, Resolution resolution, String pspRef, String merchantRef,
-                            UUID paymentId, Long ledgerAmount, Long pspAmount, String details) {
+    private void insertItem(UUID runId, Decision d) {
         jdbc.sql("""
                 INSERT INTO recon_items (run_id, bucket, resolution, psp_reference, merchant_reference, payment_id,
                                          ledger_amount, psp_amount, details)
                 VALUES (:run, :b, :r, :psp, :mref, :pid, :la, :pa, :d)
                 """)
-                .param("run", runId).param("b", bucket.name()).param("r", resolution.name()).param("psp", pspRef)
-                .param("mref", merchantRef).param("pid", paymentId).param("la", ledgerAmount).param("pa", pspAmount)
-                .param("d", details).update();
+                .param("run", runId).param("b", d.bucket().name()).param("r", d.resolution().name())
+                .param("psp", d.pspReference()).param("mref", d.merchantReference())
+                .param("pid", d.payment() == null ? null : d.payment().id())
+                .param("la", d.payment() == null ? null : d.payment().amount())
+                .param("pa", d.pspAmount()).param("d", d.details()).update();
     }
 
     public Optional<RunSummary> summary(UUID runId) {

@@ -138,7 +138,9 @@ public class PaymentStateService {
                 }
                 case AUTHORIZED -> captured ? Change.to(p, PaymentStatus.AUTHORIZED).thenCapture()
                         : Change.none(Applied.ALREADY_APPLIED);
-                case CAPTURED, PARTIALLY_REFUNDED, REFUNDED -> Change.none(Applied.IGNORED_STALE);
+                // A repeated "captured" is a no-op; an "authorized" after capture is a stale event.
+                case CAPTURED, PARTIALLY_REFUNDED, REFUNDED ->
+                        Change.none(captured ? Applied.ALREADY_APPLIED : Applied.IGNORED_STALE);
                 case FAILED -> {
                     // The PSP charged after we gave up on it (e.g. NOT_FOUND then a late success).
                     // Money moved but our payment is FAILED: surface it instead of silently resurrecting.

@@ -18,17 +18,23 @@ public class AnalyticsConsumer {
     private final ObjectMapper json;
     private final ProcessedEvents processed;
     private final MeterRegistry meters;
+    private final org.springframework.jdbc.core.simple.JdbcClient jdbc;
 
-    public AnalyticsConsumer(ObjectMapper json, ProcessedEvents processed, MeterRegistry meters) {
+    public AnalyticsConsumer(ObjectMapper json, ProcessedEvents processed, MeterRegistry meters,
+                             org.springframework.jdbc.core.simple.JdbcClient jdbc) {
         this.json = json;
         this.processed = processed;
         this.meters = meters;
+        this.jdbc = jdbc;
     }
 
     @KafkaListener(topics = "${ledgerswitch.outbox.topic}", groupId = CONSUMER)
     @Transactional
     public void onEvent(String value) throws Exception {
         EventEnvelope env = json.readValue(value, EventEnvelope.class);
+        // Metrics-only bookkeeping: an asynchronous commit (no WAL fsync wait) is an acceptable trade here.
+        // Money-moving transactions always keep synchronous_commit = on.
+        jdbc.sql("SET LOCAL synchronous_commit = off").update();
         if (!processed.markProcessed(CONSUMER, env.eventId())) {
             return; // duplicate delivery
         }

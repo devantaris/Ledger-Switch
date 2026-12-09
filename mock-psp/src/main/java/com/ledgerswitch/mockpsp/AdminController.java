@@ -62,9 +62,15 @@ public class AdminController {
         return sim.update(psp, p);
     }
 
+    /** Restores default knobs. Charges are kept (they are the PSP's books) unless {@code charges=true}. */
     @PostMapping("/reset")
-    public Map<String, Behavior> reset() {
-        sim.resetAll();
+    public Map<String, Behavior> reset(@org.springframework.web.bind.annotation.RequestParam(defaultValue = "false")
+                                       boolean charges) {
+        if (charges) {
+            sim.resetAll();
+        } else {
+            sim.resetBehaviors();
+        }
         return sim.behaviors();
     }
 

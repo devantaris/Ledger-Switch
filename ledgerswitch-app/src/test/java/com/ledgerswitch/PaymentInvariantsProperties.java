@@ -79,8 +79,8 @@ class PaymentInvariantsProperties {
             ctx = new SpringApplicationBuilder(LedgerSwitchApplication.class, TestcontainersConfiguration.class,
                     FakePspConfiguration.class)
                     .profiles("test")
-                    .properties("server.port=0", "spring.main.allow-bean-definition-overriding=true")
-                    .run();
+                    // command-line args outrank application.yml (builder .properties() are only defaults)
+                    .run("--server.port=0");
         }
         return ctx;
     }

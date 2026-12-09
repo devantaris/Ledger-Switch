@@ -49,20 +49,21 @@ public class MerchantWebhookDispatcher {
     @KafkaListener(topics = "${ledgerswitch.outbox.topic}", groupId = CONSUMER)
     public void onEvent(String value) throws Exception {
         EventEnvelope env = json.readValue(value, EventEnvelope.class);
-        if (processed.alreadyProcessed(CONSUMER, env.eventId())) {
-            return;
-        }
         String merchantId = env.data().path("merchant_id").asText(null);
         String url = merchantId == null ? null
                 : merchants.find(UUID.fromString(merchantId)).map(MerchantRepository.Merchant::webhookUrl).orElse(null);
-        if (url != null) {
-            // Throws on failure -> the error handler retries with backoff.
-            rest.post().uri(url).contentType(MediaType.APPLICATION_JSON)
-                    .header("X-LedgerSwitch-Event-Id", Long.toString(env.eventId()))
-                    .header("X-LedgerSwitch-Signature", sign(value))
-                    .body(value).retrieve().toBodilessEntity();
-            log.debug("Delivered {} #{} to merchant {}", env.eventType(), env.eventId(), merchantId);
+        if (url == null) {
+            return; // no side effect, so nothing to deduplicate (and no commit on the hot path)
         }
+        if (processed.alreadyProcessed(CONSUMER, env.eventId())) {
+            return;
+        }
+        // Throws on failure -> the error handler retries with backoff.
+        rest.post().uri(url).contentType(MediaType.APPLICATION_JSON)
+                .header("X-LedgerSwitch-Event-Id", Long.toString(env.eventId()))
+                .header("X-LedgerSwitch-Signature", sign(value))
+                .body(value).retrieve().toBodilessEntity();
+        log.debug("Delivered {} #{} to merchant {}", env.eventType(), env.eventId(), merchantId);
         processed.markProcessed(CONSUMER, env.eventId());
     }
 

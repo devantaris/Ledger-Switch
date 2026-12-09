@@ -9,6 +9,10 @@ name: ledgerswitch
 services:
   postgres:
     image: postgres:16-alpine
+    # commit_delay/commit_siblings enable group commit: concurrent transactions share one WAL fsync.
+    # Durability is unchanged (every COMMIT still waits for its fsync).
+    command: ["postgres", "-c", "max_connections=200", "-c", "shared_buffers=256MB",
+              "-c", "commit_delay=200", "-c", "commit_siblings=5"]
     environment:
       POSTGRES_DB: ledgerswitch
       POSTGRES_USER: ledgerswitch

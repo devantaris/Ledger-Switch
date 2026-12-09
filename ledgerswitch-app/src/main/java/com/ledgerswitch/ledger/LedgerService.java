@@ -102,6 +102,12 @@ public class LedgerService {
     }
 
     private UUID ensureAccount(Accounts.AccountRef ref) {
+        // Read first: accounts almost always exist already, and a plain SELECT writes no WAL.
+        Optional<UUID> existing = jdbc.sql("SELECT id FROM ledger_accounts WHERE code = :code")
+                .param("code", ref.code()).query(UUID.class).optional();
+        if (existing.isPresent()) {
+            return existing.get();
+        }
         jdbc.sql("""
                 INSERT INTO ledger_accounts (id, code, type, currency)
                 VALUES (:id, :code, :type, :currency)
