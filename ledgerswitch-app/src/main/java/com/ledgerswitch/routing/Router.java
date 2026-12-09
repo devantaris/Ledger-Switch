@@ -13,7 +13,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.random.RandomGenerator;
 import org.springframework.stereotype.Component;
 
 /**
@@ -37,7 +36,7 @@ public class Router {
         this.strategy = props.strategy();
         this.strategies = Map.of(
                 RoutingProperties.Strategy.SUCCESS_RATE, new SuccessRateStrategy(),
-                RoutingProperties.Strategy.THOMPSON, new ThompsonSamplingStrategy(RandomGenerator.getDefault()));
+                RoutingProperties.Strategy.THOMPSON, new ThompsonSamplingStrategy(new java.util.SplittableRandom()));
 
         RoutingProperties.CircuitBreaker cb = props.circuitBreaker();
         CircuitBreakerConfig config = CircuitBreakerConfig.custom()

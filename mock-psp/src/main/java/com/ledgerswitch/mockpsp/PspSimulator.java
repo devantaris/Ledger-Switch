@@ -44,7 +44,8 @@ public class PspSimulator {
     private final Map<String, Charge> byMerchantRef = new ConcurrentHashMap<>();   // key: psp + '|' + ref
     private final Map<String, Charge.RefundRecord> refundsByRef = new ConcurrentHashMap<>();
     private final Map<String, Charge> chargeByRefundRef = new ConcurrentHashMap<>();
-    private final AtomicLong sequence = new AtomicLong(100_000);
+    // Seeded from the clock so references stay unique across restarts, like a real PSP's.
+    private final AtomicLong sequence = new AtomicLong(System.currentTimeMillis() * 1_000);
 
     public PspSimulator(MockPspProperties props, WebhookSender webhooks) {
         this.props = props;
