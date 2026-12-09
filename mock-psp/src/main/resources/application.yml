@@ -1,0 +1,28 @@
+server:
+  port: 8081
+
+spring:
+  application:
+    name: mock-psp
+  threads:
+    virtual:
+      enabled: true
+  jackson:
+    property-naming-strategy: SNAKE_CASE
+    default-property-inclusion: non_null
+    serialization:
+      write-dates-as-timestamps: false
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+
+mockpsp:
+  psps: [PSP_A, PSP_B, PSP_C]
+  webhook:
+    # {psp} is replaced by the PSP name
+    url-template: ${WEBHOOK_URL_TEMPLATE:http://localhost:8080/webhooks/psp/{psp}}
+    secret: ${PSP_WEBHOOK_SECRET:dev-webhook-secret}
+    enabled: ${WEBHOOKS_ENABLED:true}
