@@ -72,6 +72,7 @@ docker compose --profile apps --profile observability up -d --build
 
 | URL | What |
 |---|---|
+| http://localhost:8080/ | Project site: what LedgerSwitch is, the safeguards, measured figures, the stack |
 | http://localhost:8080/dashboard.html | Ops console: live balance proof, PSP health and traffic shifts, live activity, stuck payments, payment drill-down with journals, trial balance, recon breaks. Press Ctrl/⌘ K for the command palette |
 | http://localhost:3000/d/ledgerswitch | Grafana dashboard (traffic share per PSP, latency, breakers, outbox lag) |
 | http://localhost:16686 | Jaeger traces |

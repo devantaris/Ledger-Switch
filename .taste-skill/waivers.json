@@ -1,0 +1,22 @@
+[
+ {
+  "check": "contrast",
+  "target": "li.ui-win__row:nth-of-type(10)",
+  "reason": "the tenth row sits under the app-frame recipe's 64px bottom fade on purpose: the frame cuts the list there, as sections-library.md app-frame prescribes"
+ },
+ {
+  "check": "row-lines",
+  "target": "div.mo-mq__rail",
+  "reason": "this is the dealt marquee-row moment: its moving row of tool names is cut at both edges by design, with a pause button; the marquee check passes"
+ },
+ {
+  "check": "bleed-one-side",
+  "target": "mo-mq__track \"Java",
+  "reason": "the dealt marquee-row moment's moving track: it starts on the left line and runs on past the right edge so the row can loop; the moment's mask fades both ends and it has a pause button"
+ },
+ {
+  "check": "bleed-one-side",
+  "target": "mo-mq__clone",
+  "reason": "the marquee-row moment's clone of the same track, placed after it off screen so the loop has no seam; it is never seen at rest"
+ }
+]

@@ -20,3 +20,11 @@ Thumbs.db
 # Local env
 .env
 *.local
+
+# taste-skill: keep the waivers and the deal history, not checker output
+.taste-skill/*
+!.taste-skill/waivers.json
+!.taste-skill/history.json
+!.taste-skill/layout-history.json
+!.taste-skill/effects-history.json
+**/static/.taste-skill/

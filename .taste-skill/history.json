@@ -1,0 +1,25 @@
+{
+ "palettes": [
+  "warm-black-gold"
+ ],
+ "types": [
+  "plex"
+ ],
+ "dealt": [
+  "plex",
+  "manrope",
+  "chivo"
+ ],
+ "moments": [
+  {
+   "id": "marquee-row",
+   "at": "2026-12-10T19:42:22.185Z",
+   "seed": "16a42308"
+  },
+  {
+   "id": "counter-rolls",
+   "at": "2026-12-10T19:42:22.185Z",
+   "seed": "16a42308"
+  }
+ ]
+}

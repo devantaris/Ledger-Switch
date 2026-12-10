@@ -1,0 +1,555 @@
+<!doctype html>
+<html lang="en" data-type="software" data-radius="sharp" data-ground="sand" data-buttons="pill" data-motion>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>LedgerSwitch: a payment switch and ledger for engineers</title>
+<meta name="description" content="Open-source Java project that routes payments across three PSPs, parks timeouts as UNKNOWN and books every paisa in balanced journals.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="LedgerSwitch: a payment switch and ledger for engineers">
+<meta property="og:description" content="Routes payments across three PSPs, parks timeouts as UNKNOWN and books every paisa in balanced journals.">
+<meta property="og:image" content="share.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<meta name="theme-color" content="#0c0a08">
+<!-- <link rel="canonical" href="https://[the project's domain]/"> : no domain yet -->
+<meta name="site-kind" content="software">
+<meta name="page-type" content="software">
+<!-- IBM Plex is self-hosted (PRODUCT.md: no external CDN); same faces and axes as the dealt Google Fonts link -->
+<link rel="stylesheet" href="fonts/plex.css">
+<link rel="stylesheet" href="assets/system.css">
+<link rel="stylesheet" href="assets/ui/cards.css">
+<link rel="stylesheet" href="assets/motion/motion.css">
+<link rel="stylesheet" href="assets/backgrounds/backgrounds.css">
+<link rel="stylesheet" href="assets/layout/layout.css">
+<link rel="stylesheet" href="assets/icons/icon.css">
+<style>
+:root {
+  --p-bg: #0c0a08; --p-surface: #181512; --p-ink: #ffffff; --p-muted: #8f8a84;
+  --p-accent: #c9a45a; --p-accent-ink: #0c0a08; --p-action: #c9a45a; --p-action-ink: #0c0a08;
+  --p-inv-bg: #ffffff; --p-inv-surface: #ebebeb; --p-inv-ink: #0c0a08; --p-inv-muted: #5c5b59;
+  --p-inv-accent: #0c0a08; --p-inv-accent-ink: #ffffff; --p-inv-action: #0c0a08; --p-inv-action-ink: #ffffff;
+  --font-display: "IBM Plex Sans", system-ui, sans-serif;
+  --font-text: "IBM Plex Sans", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  --display-weight: 500;
+  --display-tracking: -0.025em;
+  --display-tracking-xl: -0.035em;
+  --ly-scale: 0.98;
+}
+</style>
+<link rel="stylesheet" href="assets/ui/base.css">
+<link rel="stylesheet" href="assets/ui/window/fragment.css">
+<link rel="stylesheet" href="assets/ui/notify/fragment.css">
+<link rel="stylesheet" href="assets/ui/terminal-run/fragment.css">
+<link rel="stylesheet" href="assets/ui/checklist/fragment.css">
+<link rel="stylesheet" href="assets/ui/files/fragment.css">
+<link rel="stylesheet" href="assets/diagrams/diagram.css">
+<script>document.documentElement.classList.add('m-enter');setTimeout(()=>document.documentElement.classList.add('m-enter-done'),700)</script>
+<script src="assets/backgrounds/backgrounds.js"></script>
+<script>document.documentElement.classList.add('mo-js');setTimeout(()=>document.documentElement.classList.add('mo-safe'),2500)</script>
+<link rel="modulepreload" href="assets/moments/moments.js">
+<link rel="modulepreload" href="assets/moments/lib.js">
+<link rel="modulepreload" href="assets/moments/marquee-row/moment.js">
+<link rel="modulepreload" href="assets/moments/counter-rolls/moment.js">
+<!-- page CSS: only inside the visuals (the hero's console window, the open payment), plus one --p-h per card group -->
+<style>
+  .mono { font-family: var(--font-mono); }
+  /* the hero frame: the dealt ground fills it, the console window sits at its corner, cut by the right and bottom */
+  .hero__media > .stage { position: absolute; inset: 0; z-index: 1; }
+  .hero__media > .ly-float { position: absolute; z-index: 2; }
+  /* fragments on the lit ground are the dark-page surface: give them the page ink */
+  .frame--lit .ui-panel.rc, .frame--lit .ui-panel.qs { --u-ink: #f5f2ec; --u-muted: #a39b90; color: var(--u-ink); }
+  .hw { width: 100%; font-size: 13px; container-type: inline-size; }
+  .hw__bar { display: flex; align-items: center; gap: 10px; height: 44px; padding: 0 16px; border-bottom: 1px solid var(--u-line); }
+  .hw__bar b { font-weight: 500; }
+  .hw__proof { padding: 18px 20px 16px; border-bottom: 1px solid var(--u-line); display: grid; gap: 6px; }
+  .hw__eq { font-size: 22px; font-weight: 500; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .hw__eq i { font-style: normal; color: var(--u-accent-text); padding: 0 6px; }
+  .hw__row { display: grid; grid-template-columns: 56px minmax(0,1fr) 64px 64px; align-items: center; gap: 12px; padding: 0 20px; height: 44px; border-bottom: 1px solid var(--u-line); font-variant-numeric: tabular-nums; }
+  .hw__row--head { height: 32px; color: var(--u-muted); font-size: 12px; }
+  .hw__bar-track { height: 6px; border-radius: 3px; background: var(--u-fill-2); overflow: hidden; }
+  .hw__bar-track i { display: block; height: 100%; width: var(--w); background: var(--u-ink); opacity: .55; border-radius: 3px; }
+  .hw__bar-track i.on { background: var(--u-accent); opacity: 1; }
+  .hw__open { color: #b3261e; font-weight: 500; }
+  @container (max-width: 440px) {
+    .hw__eq { font-size: 16px; }
+    .hw__row { grid-template-columns: 52px minmax(0,1fr) 60px; padding: 0 14px; gap: 10px; }
+    .hw__row > :nth-child(3) { display: none; }
+    .hw__proof, .hw__stuck { padding-inline: 14px; }
+    .hw__stuck > :last-child { display: none; }
+  }
+  @media (max-width: 639px) { .hero .ly-float { display: none; } }
+  .hw__stuck { padding: 14px 20px; display: flex; justify-content: space-between; color: var(--u-text-2); }
+  /* the app frame (sections-library.md, app-frame) */
+  .app.ui { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); margin-top: var(--s-7); background: var(--u-bg); border: 1px solid var(--u-border); border-radius: var(--u-r); box-shadow: var(--u-shadow); }
+  .app > .app__pane { position: relative; min-width: 0; min-height: 0; overflow: hidden; }
+  .app > .app__pane + .app__pane { border-left: 1px solid var(--u-line); }
+  .app > .app__pane > .ui-panel { width: 100%; border: 0; border-radius: 0; box-shadow: none; }
+  .app > .app__pane::after { content: ""; position: absolute; inset: auto 0 0 0; height: 64px; background: linear-gradient(transparent, var(--u-bg)); pointer-events: none; }
+  @media (min-width: 1024px) and (max-width: 1279px) { .app.ui { grid-template-columns: minmax(0, 4fr) minmax(0, 8fr); } }
+  @media (max-width: 1023px) {
+    .app.ui { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+    .app > .app__pane--list { max-height: 252px; }
+    .app > .app__pane--list::after { display: none; }
+    .app .ui-win__side { display: none; }
+    .app .ui-win__body { grid-template-columns: minmax(0, 1fr); }
+    .app > .app__pane + .app__pane { border-left: 0; border-top: 1px solid var(--u-line); }
+  }
+  @media (max-width: 639px) {
+    .app.ui { grid-template-rows: minmax(0, 1fr); }
+    .app > .app__pane--list { display: none; }
+    .app > .app__pane + .app__pane { border-top: 0; }
+  }
+  .ui-brand.lsw { width: 16px; height: 16px; }
+  /* the open payment */
+  .pay { font-size: 13px; }
+  .pay__head { display: flex; align-items: center; gap: 12px; height: 52px; padding: 0 24px; border-bottom: 1px solid var(--u-line); }
+  .pay__amt { font-size: 20px; font-weight: 500; font-variant-numeric: tabular-nums; }
+  .pay__sec { padding: 16px 24px 4px; color: var(--u-muted); font-size: 12px; }
+  .pay__steps { list-style: none; margin: 0; padding: 4px 24px 12px; display: grid; gap: 0; }
+  .pay__steps li { display: grid; grid-template-columns: 20px 1fr auto; gap: 12px; align-items: start; padding: 8px 0; }
+  .pay__node { width: 10px; height: 10px; margin: 4px 5px; border-radius: 50%; border: 2px solid var(--u-muted); }
+  .pay__node.ok { border-color: var(--u-accent); background: var(--u-accent); }
+  .pay__steps small { display: block; color: var(--u-muted); font-size: 12px; }
+  .pay__j { width: calc(100% - 48px); margin: 0 24px; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  .pay__j th { text-align: left; font-weight: 400; color: var(--u-muted); font-size: 12px; padding: 6px 0; border-bottom: 1px solid var(--u-line); }
+  .pay__j td { padding: 9px 0; border-bottom: 1px solid var(--u-line); white-space: nowrap; }
+  .pay__j td:nth-child(n+2), .pay__j th:nth-child(n+2) { text-align: right; }
+  .pay__j .k { color: var(--u-muted); font-size: 12px; }
+  .pay__j tr.sum td { border-bottom: 0; font-weight: 500; }
+  .pay__acct { font-family: var(--font-mono); font-size: 12px; }
+  .rt { font-size: 13px; padding-bottom: 12px; }
+  .rt .pay__j td:nth-child(n+2), .rt .pay__j th:nth-child(n+2) { text-align: right; }
+  .rt__on td { color: var(--u-accent-text); font-weight: 500; }
+  .pay { container-type: inline-size; }
+  @container (max-width: 460px) {
+    .pay__head, .pay__sec { padding-inline: 16px; }
+    .pay__steps { padding-inline: 16px; }
+    .pay__j { width: calc(100% - 32px); margin: 0 16px; }
+    .pay__j td { white-space: normal; }
+    .pay__j .k { display: none; }
+    .pay__acct { overflow-wrap: anywhere; }
+    .pay__j th:nth-child(n+2), .pay__j td:nth-child(n+2) { width: 64px; }
+  }
+  /* the invariants are checks that hold, not tasks crossed off */
+  #safety .ui-check.is-done .ui-check__label { color: var(--u-ink); }
+  #safety .ui-check.is-done .ui-check__label::after { display: none; }
+  #safety .panel { --p-h: 300px; }
+  @media (max-width: 639px) {
+    #safety .panel { --p-h: 176px; }
+    #safety .card > p { display: none; }
+    #safety .rt .pay__head { display: none; }
+    #safety-h .muted { display: none; }
+    #safety .ui-note:nth-child(3) { display: none; }
+    #safety .ui-term__meter, #safety .ui-term__log:nth-of-type(n+5), #safety .ui-term__gap, #safety .ui-term__sum, #safety [data-term-next] { display: none; }
+    #safety .ui-check:nth-child(n+3) { display: none; }
+  }
+  /* the proof figures and the failure rows */
+  #proof .stats { grid-template-columns: repeat(4, minmax(0, 1fr)); margin-top: var(--s-7); }
+  #proof .stats .t-small { color: var(--ink); font-size: 16px; line-height: 24px; max-width: 26ch; }
+  .fails { margin-top: var(--s-8); }
+  .fails .rows__value { font-family: var(--font-mono); font-size: 13px; color: var(--muted); }
+  @media (max-width: 1023px) { #proof .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 639px) { .fails .rows__value { display: none; } }
+  #recon .frame { aspect-ratio: 5 / 4; }
+  @media (max-width: 639px) { #recon .frame { aspect-ratio: auto; height: 470px; } #faq .qs-frame { height: 380px; } }
+  .rc { font-size: 13px; container-type: inline-size; }
+  .rc__t td, .rc__t th { text-align: right; }
+  .rc__t td:first-child, .rc__t th:first-child { text-align: left; }
+  .rc__k { list-style: none; margin: 0; padding: 4px 24px 24px; }
+  .rc__k li { display: flex; justify-content: space-between; padding: 9px 0; border-bottom: 1px solid var(--u-line); font-variant-numeric: tabular-nums; }
+  .rc__k b { font-weight: 500; }
+  @container (max-width: 460px) { .rc .pay__head .ui-meta { display: none; } .rc__k { padding-inline: 16px; } }
+  #stack .frame { aspect-ratio: 5 / 4; }
+  .qs-frame { height: 248px; margin-top: var(--s-5); }
+  .qs { container-type: inline-size; }
+  @container (max-width: 420px) { .qs .qs__code { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; } }
+  .qs__code { margin: 0; padding: 16px 20px 20px; font: 12.5px/22px var(--font-mono); white-space: pre; overflow: hidden; }
+  .qs__p { color: var(--u-accent-text); }
+  .qs__c { color: var(--u-muted); }
+  #stack .marquee { margin-top: var(--s-8); }
+</style>
+</head>
+<body class="bg-paper bg-topglow">
+<!-- type: software (site-kind software; fintech: an open-source payment switch and ledger)
+     deal: hero split, nav nav-centre, close close-type, footer footer-dark, rhythm dark-band, buttons pill,
+           mark initial, palette warm-black-gold (the near-black of an ops screen read at night, gold for
+           money that has settled), type plex, radius sharp, grounds bg-paper + bg-topglow, lit ground sand,
+           effect grain-gradient in the hero frame ([data-visual])
+     moments: counter-rolls (#proof, the figures), marquee-row (#stack, the tools)
+     screens: hero 1, console 1, safety 2, proof 1, recon 1, stack 1 (dark band), faq 1, closing 1 -->
+
+<header class="nav nav--centre">
+  <div class="wrap nav__bar">
+    <a class="skip-link" href="#top">Skip to content</a>
+    <a class="nav__logo" href="#top"><span class="mark mark--initial" aria-hidden="true">L</span>LedgerSwitch</a>
+    <nav class="nav__links" aria-label="Main">
+      <div class="nav__item"><a class="nav__link" href="#console">Console</a></div>
+      <div class="nav__item"><a class="nav__link" href="#safety">Safety</a></div>
+      <div class="nav__item"><a class="nav__link" href="#proof">Proof</a></div>
+      <div class="nav__item"><a class="nav__link" href="#recon">Recon</a></div>
+      <div class="nav__item"><a class="nav__link" href="#stack">Stack</a></div>
+    </nav>
+    <div class="nav__actions">
+      <a class="btn btn--primary" href="dashboard.html">Open the ops console</a>
+    </div>
+    <button class="nav__toggle" type="button" aria-expanded="false" aria-label="Menu">
+      <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M2 5h14M2 13h14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+    </button>
+  </div>
+</header>
+
+<main id="top">
+  <section class="hero hero--split" data-enter aria-labelledby="hero-h">
+    <div class="wrap"><div class="hero-text grid hero__grid">
+      <div class="hero__text span-5">
+        <p class="hero__kicker"><span class="dot" aria-hidden="true"></span>Open source, Java 21, 62 tests</p>
+        <h1 id="hero-h">Payment switch and ledger for engineers</h1>
+        <p class="hero__lead">LedgerSwitch routes each payment to one of three PSPs, parks a timed-out charge as UNKNOWN instead of trying another PSP, and books every paisa in journals that must sum to zero.</p>
+        <div class="btn-row"><a class="btn btn--primary" href="dashboard.html">Open the ops console<svg class="m-arrow" viewBox="0 0 12 12" aria-hidden="true"><path class="m-arrow__stem" d="M1 6h8"/><path class="m-arrow__head" d="M4.5 2.5 8 6l-3.5 3.5"/></svg></a><a class="btn btn--secondary" href="https://github.com/devantaris/Ledger-Switch">Read the code</a></div>
+      </div>
+      <div class="hero__media frame span-6 start-7" data-visual data-fx="grain-gradient" data-fx-seed="11" data-fx-palette='{"bg":"#d9ccb7","surface":"#e9e0d2","ink":"#2a2622","accent":"#a8794a"}'>
+        <div class="stage">
+          <div class="at-rise fit" style="--fit-max:600px;--ax:40px;--ay:40px;--ay-sm:24px">
+            <div class="ui ui-panel hw" role="img" aria-label="The ops console overview: debits equal credits, PSP_A's breaker is open and its traffic has moved to PSP_B, three payments wait as unknown">
+              <div class="hw__bar"><span class="ui-dots" aria-hidden="true"><i></i><i></i><i></i></span><b>Overview</b><span class="ui-spacer"></span><span class="ui-chip ui-chip--accent">Books balance</span></div>
+              <div class="hw__proof">
+                <span class="ui-meta">Trial balance, all accounts</span>
+                <span class="hw__eq">Dr ₹48,21,930.00<i>=</i>Cr ₹48,21,930.00</span>
+                <span class="ui-meta">8 of 8 checks pass · checked 3 s ago</span>
+              </div>
+              <div class="hw__row hw__row--head"><span>PSP</span><span>Traffic share</span><span>Success</span><span>Breaker</span></div>
+              <div class="hw__row"><span class="mono">PSP_A</span><span class="hw__bar-track"><i style="--w:6.6%"></i></span><span>85.6%</span><span class="hw__open">Open</span></div>
+              <div class="hw__row"><span class="mono">PSP_B</span><span class="hw__bar-track"><i class="on" style="--w:89.8%"></i></span><span>88.8%</span><span>Closed</span></div>
+              <div class="hw__row"><span class="mono">PSP_C</span><span class="hw__bar-track"><i style="--w:3.6%"></i></span><span>86.1%</span><span>Closed</span></div>
+              <div class="hw__stuck"><span>3 payments unknown</span><span>oldest 42 s, poller on it</span></div>
+            </div>
+          </div>
+        </div>
+        <div class="ly-float">
+          <div class="ly-float__row"><span class="ly-live">Failover demo</span><span>t = 40 s</span></div>
+          <div class="ly-float__title">Traffic moved off PSP_A in about 10 s</div>
+        </div>
+      </div>
+    </div></div>
+  </section>
+
+  <section class="section" id="console" aria-labelledby="console-h">
+    <div class="wrap">
+      <div class="grid grid--top">
+        <h2 id="console-h" class="span-5">Every payment with its attempts and journals</h2>
+        <div class="span-6 start-7 stack-4">
+          <p class="muted">Pick a payment to see each PSP it tried, what came back, and the debits and credits it posted. Unknown payments resolve as the poller hears back.</p>
+          <a class="link" href="https://github.com/devantaris/Ledger-Switch/tree/main/ledgerswitch-app/src/main/java/com/ledgerswitch/payments">Read the payment state machine</a>
+        </div>
+      </div>
+      <div class="ui app fill" role="img" aria-label="The console's payment list beside one open payment: a timeout at PSP_A resolved by a status poll, then its capture and refund journals, which sum to zero" data-ui-pause-host>
+        <div class="app__pane app__pane--list" data-ui-loop>
+          <div class="ui ui-panel ui-win" data-ui="window" data-open="Unknown" data-work="Polling" data-done="Captured">
+            <div class="ui-win__bar">
+              <span class="ui-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+              <span class="ui-win__crumb"><svg class="ui-brand lsw" aria-hidden="true" viewBox="0 0 16 16"><rect width="16" height="16" rx="3" fill="currentColor"/><path d="M5.5 4v8h5" fill="none" stroke="var(--u-bg)" stroke-width="1.8"/></svg>Ops console <i>/</i> <b>Payments</b></span>
+              <span class="ui-spacer"></span>
+              <span class="ui-win__search" aria-hidden="true"><svg class="ui-icon" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3 3"/></svg><span class="ui-win__ph">Search</span><span class="ui-kbd">K</span></span>
+            </div>
+            <div class="ui-win__body">
+              <nav class="ui-win__side" aria-hidden="true">
+                <span class="ui-win__nav is-on"><svg class="ui-icon" viewBox="0 0 16 16"><path d="M2.5 9h3l1 1.5h3l1-1.5h3"/><path d="M2.5 9 4 3.5h8L13.5 9v3.5h-11z"/></svg>All<em>5,300</em></span>
+                <span class="ui-win__nav"><svg class="ui-icon" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.5"/><path d="M8 5v3l2 1.5"/></svg>Unknown<em>3</em></span>
+                <span class="ui-win__nav"><svg class="ui-icon" viewBox="0 0 16 16"><path d="M3 8h10M8 3v10"/></svg>Refunds<em>41</em></span>
+                <span class="ui-win__nav"><svg class="ui-icon" viewBox="0 0 16 16"><path d="m3.5 8.4 2.8 2.8 6.2-6.4"/></svg>Settled</span>
+                <span class="ui-win__label">Recon</span>
+                <span class="ui-win__nav"><span class="ui-win__hash">#</span>Breaks<em>134</em></span>
+              </nav>
+              <div class="ui-win__main">
+                <div class="ui-win__cols" aria-hidden="true"><span>Amount</span><span>Payment</span><span>Status</span><span>Age</span></div>
+                <ul class="ui-win__rows">
+                  <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="1">A</span><span class="ui-win__who">₹1,000.00</span><span class="ui-win__sub">7c41e0d2 · PSP_A</span><span class="ui-win__st is-done" data-st>Captured</span><span class="ui-win__age">2s</span></li>
+                  <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="2">B</span><span class="ui-win__who">₹249.00</span><span class="ui-win__sub">0b9a5f13 · PSP_B</span><span class="ui-win__st" data-st>Unknown</span><span class="ui-win__age">4s</span></li>
+                  <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="1">A</span><span class="ui-win__who">₹12,500.00</span><span class="ui-win__sub">e3d07c88 · PSP_A</span><span class="ui-win__st is-done" data-st>Captured</span><span class="ui-win__age">9s</span></li>
+                  <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="3">C</span><span class="ui-win__who">₹799.00</span><span class="ui-win__sub">5f2c1a40 · PSP_C</span><span class="ui-win__st" data-st>Unknown</span><span class="ui-win__age">14s</span></li>
+                  <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="2">B</span><span class="ui-win__who">₹3,200.00</span><span class="ui-win__sub">9a61be07 · PSP_B</span><span class="ui-win__st is-you" data-st>Declined</span><span class="ui-win__age">21s</span></li>
+                  <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="2">B</span><span class="ui-win__who">₹1,499.00</span><span class="ui-win__sub">2d8f4c19 · PSP_B</span><span class="ui-win__st is-done" data-st>Captured</span><span class="ui-win__age">27s</span></li>
+                  <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="1">A</span><span class="ui-win__who">₹560.00</span><span class="ui-win__sub">c47e2b91 · PSP_A</span><span class="ui-win__st is-done" data-st>Refunded</span><span class="ui-win__age">40s</span></li>
+                  <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="2">B</span><span class="ui-win__who">₹18,000.00</span><span class="ui-win__sub">61aa0f3e · PSP_B</span><span class="ui-win__st is-done" data-st>Captured</span><span class="ui-win__age">52s</span></li>
+                  <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="3">C</span><span class="ui-win__who">₹99.00</span><span class="ui-win__sub">f0c3d726 · PSP_C</span><span class="ui-win__st" data-st>Unknown</span><span class="ui-win__age">1m</span></li>
+                  <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="1">A</span><span class="ui-win__who">₹4,250.00</span><span class="ui-win__sub">8be914d5 · PSP_A</span><span class="ui-win__st is-done" data-st>Captured</span><span class="ui-win__age">1m</span></li>
+                </ul>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="app__pane app__pane--open">
+          <div class="ui ui-panel pay">
+            <div class="pay__head"><span class="pay__amt">₹1,000.00</span><span class="ui-chip ui-chip--accent">Captured</span><span class="ui-spacer"></span><span class="ui-meta mono">7c41e0d2</span></div>
+            <p class="pay__sec">Attempts</p>
+            <ol class="pay__steps">
+              <li><span class="pay__node"></span><span><b>PSP_A</b> timed out after 30 s<small>Could have charged, so no failover. Parked as UNKNOWN.</small></span><span class="ui-meta">14:02:11</span></li>
+              <li><span class="pay__node ok"></span><span><b>Status poll</b> found the charge<small>PSP_A reference PA-3f81c2, captured</small></span><span class="ui-meta">14:02:48</span></li>
+            </ol>
+            <p class="pay__sec">Journals</p>
+            <table class="pay__j">
+              <thead><tr><th>Account</th><th>Debit</th><th>Credit</th></tr></thead>
+              <tbody>
+                <tr><td><span class="k">CAPTURE</span> <span class="pay__acct">PSP_A_RECEIVABLE_INR</span></td><td>1,000.00</td><td></td></tr>
+                <tr><td><span class="pay__acct">MERCHANT_0042_PAYABLE_INR</span></td><td></td><td>980.00</td></tr>
+                <tr><td><span class="pay__acct">PLATFORM_FEE_REVENUE_INR</span></td><td></td><td>20.00</td></tr>
+                <tr><td><span class="k">REFUND</span> <span class="pay__acct">MERCHANT_0042_PAYABLE_INR</span></td><td>300.00</td><td></td></tr>
+                <tr><td><span class="pay__acct">PSP_A_RECEIVABLE_INR</span></td><td></td><td>300.00</td></tr>
+                <tr class="sum"><td>Each journal sums to zero</td><td>1,300.00</td><td>1,300.00</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section g2 g2m" id="safety" aria-labelledby="safety-h">
+    <div class="wrap">
+      <div class="group">
+        <div class="section-head">
+          <h2 id="safety-h">Four safeguards in the payment path. <span class="muted">Each one is proved by a test.</span></h2>
+        </div>
+        <div class="grid">
+          <article class="card card--row card--open span-6 m-nolift">
+            <h3>Routes each payment to a healthy PSP</h3>
+            <p>Ranks PSP_A, PSP_B and PSP_C by success over five minutes, with a circuit breaker on each one.</p>
+            <div class="panel" data-fx="painterly-landscape" data-fx-seed="21" data-fx-params='{"blur":1,"brush":0.35,"slope":0,"hillY":0.3,"horizon":0.62,"drift":0,"speed":0}' data-fx-palette='{"bg":"#a3b0b6","accent":"#c49a6c"}'>
+              <div class="stage"><div class="at-rise fit" style="--fit-max:440px;--ax:max(24px, 50% - 220px);--ay:40px;--ay-sm:16px">
+                <div class="ui ui-panel rt" role="img" aria-label="The router ranks the three PSPs: PSP_B wins this payment with the highest draw, PSP_A is skipped because its breaker is open">
+                  <div class="pay__head"><b>Router</b><span class="ui-spacer"></span><span class="ui-meta mono">THOMPSON</span></div>
+                  <table class="pay__j">
+                    <thead><tr><th>PSP</th><th>Success, 5 min</th><th>Draw</th></tr></thead>
+                    <tbody>
+                      <tr class="rt__on"><td class="mono">PSP_B</td><td>88.8%</td><td>0.874</td></tr>
+                      <tr><td class="mono">PSP_C</td><td>86.1%</td><td>0.851</td></tr>
+                      <tr><td class="mono">PSP_A</td><td>85.6%</td><td class="hw__open">Breaker open</td></tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div></div>
+            </div>
+          </article>
+          <article class="card card--row card--open span-6 m-nolift">
+            <h3>Moves payments off a failing PSP</h3>
+            <p>When PSP_A degraded in the failover demo, its share fell from 95.7% to 6.6% in 15 seconds.</p>
+            <div class="panel" data-fx="painterly-landscape" data-fx-seed="34" data-fx-params='{"blur":1,"brush":0.35,"slope":0,"hillY":0.3,"horizon":0.62,"drift":0,"speed":0}' data-fx-palette='{"bg":"#d9ccb7","surface":"#e9e0d2","ink":"#2a2622","accent":"#a8794a"}'>
+              <div class="stage"><div class="at-rise fit" style="--fit-max:400px;--ax:max(24px, 50% - 200px);--ay:48px;--ay-sm:16px">
+                <div class="ui ui-notify" data-ui="notify">
+                  <ul class="ui-notify__list" data-notify-list>
+                    <li class="ui-note"><span class="ui-note__ico"><svg class="ui-icon" viewBox="0 0 16 16"><path d="M8 2.5v6M8 11.5v.5"/></svg></span><span class="ui-note__text"><span class="ui-note__title">PSP_A breaker opened<time>t 40 s</time></span><span class="ui-note__body">10% errors, 5% timeouts</span></span></li>
+                    <li class="ui-note"><span class="ui-note__ico"><svg class="ui-icon" viewBox="0 0 16 16"><path d="M3 8h9M9 5l3 3-3 3"/></svg></span><span class="ui-note__text"><span class="ui-note__title">PSP_B takes 78.1%<time>t 40 s</time></span><span class="ui-note__body">Success 87.1% over 5 minutes</span></span></li>
+                    <li class="ui-note"><span class="ui-note__ico"><svg class="ui-icon" viewBox="0 0 16 16"><path d="m3.5 8.4 2.8 2.8 6.2-6.4"/></svg></span><span class="ui-note__text"><span class="ui-note__title">96.4% of payments captured<time>t 80 s</time></span><span class="ui-note__body">Nothing charged twice</span></span></li>
+                  </ul>
+                </div>
+              </div></div>
+            </div>
+          </article>
+        </div>
+      </div>
+      <div class="grid">
+        <article class="card card--row card--open span-6 m-nolift">
+          <h3>Parks a timed-out payment as UNKNOWN</h3>
+          <p>A timeout may have charged the card, so it never fails over. A webhook or the status poller settles it.</p>
+          <div class="panel" data-fx="painterly-landscape" data-fx-seed="47" data-fx-params='{"blur":1,"brush":0.35,"slope":0,"hillY":0.3,"horizon":0.62,"drift":0,"speed":0}' data-fx-palette='{"bg":"#cdd6c6","surface":"#dce3d6","ink":"#262d24","accent":"#6c8e63"}'>
+            <div class="stage"><div class="at-rise fit" data-ui-loop style="--fit-max:560px;--ax:max(24px, 50% - 280px);--ay:36px;--ay-sm:24px">
+              <div class="ui ui-panel ui-term" data-ui="terminal-run">
+                <div class="ui-term__head">
+                  <span class="ui-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+                  <span class="ui-term__title">ledgerswitch-app</span>
+                  <span class="ui-meta">bash</span>
+                  <span class="ui-spacer"></span>
+                  <span class="ui-chip ui-chip--plain ui-term__branch"><svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="5" cy="3.5" r="1.5"/><circle cx="5" cy="12.5" r="1.5"/><circle cx="11" cy="5.5" r="1.5"/><path d="M5 5v6M11 7c0 2.6-6 1.8-6 4"/></svg>main</span>
+                </div>
+                <div class="ui-term__screen" data-term-screen>
+                  <div class="ui-term__track" data-term-track>
+                    <div class="ui-term__ln ui-term__cmd"><span class="ui-term__cwd">~/<span class="ui-term__up">Ledger-Switch/</span></span><span class="ui-term__sig">$</span><span class="ui-term__typed" data-term-cmd>./mvnw test</span></div>
+                    <div class="ui-term__ln ui-term__meter" data-term-out data-term-meter><span class="ui-term__bar" style="--p:1"><i></i></span><span class="ui-term__count" data-term-count>4 of 4 classes</span></div>
+                    <div class="ui-term__ln ui-term__log" data-term-out data-term-step><svg class="ui-term__tick" viewBox="0 0 16 16" aria-hidden="true"><path d="m3.5 8.4 2.8 2.8 6.2-6.4"/></svg><span class="ui-term__path">PaymentFlowTest</span><span class="ui-term__n">timeout → UNKNOWN</span><span class="ui-term__t">pass</span></div>
+                    <div class="ui-term__ln ui-term__log" data-term-out data-term-step><svg class="ui-term__tick" viewBox="0 0 16 16" aria-hidden="true"><path d="m3.5 8.4 2.8 2.8 6.2-6.4"/></svg><span class="ui-term__path">IdempotencyTest</span><span class="ui-term__n">100 requests, 1 charge</span><span class="ui-term__t">pass</span></div>
+                    <div class="ui-term__ln ui-term__log" data-term-out data-term-step><svg class="ui-term__tick" viewBox="0 0 16 16" aria-hidden="true"><path d="m3.5 8.4 2.8 2.8 6.2-6.4"/></svg><span class="ui-term__path">PspNetworkChaosTest</span><span class="ui-term__n">Toxiproxy cuts the link</span><span class="ui-term__t">pass</span></div>
+                    <div class="ui-term__ln ui-term__log" data-term-out data-term-step><svg class="ui-term__tick" viewBox="0 0 16 16" aria-hidden="true"><path d="m3.5 8.4 2.8 2.8 6.2-6.4"/></svg><span class="ui-term__path">PaymentInvariantsProperties</span><span class="ui-term__n">jqwik, 60 tries</span><span class="ui-term__t">pass</span></div>
+                    <div class="ui-term__ln ui-term__gap" data-term-out aria-hidden="true"></div>
+                    <div class="ui-term__ln ui-term__sum" data-term-out><span class="ui-term__key">Tests run</span><span class="ui-term__val">62 passed</span><span class="ui-term__dim">(62)</span></div>
+                    <div class="ui-term__ln ui-term__done" data-term-out data-term-done><span class="ui-term__ok"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4.5 8.3 2.4 2.4 4.6-5"/></svg></span><b>BUILD SUCCESS</b></div>
+                    <div class="ui-term__ln ui-term__cmd" data-term-next><span class="ui-term__cwd">~/<span class="ui-term__up">Ledger-Switch/</span></span><span class="ui-term__sig">$</span><span class="ui-term__typed"></span><i class="ui-term__caret" aria-hidden="true"></i></div>
+                  </div>
+                </div>
+              </div>
+            </div></div>
+          </div>
+        </article>
+        <article class="card card--row card--open span-6 m-nolift">
+          <h3>Refuses an unbalanced ledger journal</h3>
+          <p>A deferred trigger checks every journal at COMMIT, so even a manual psql session cannot unbalance the books.</p>
+          <div class="panel" data-fx="painterly-landscape" data-fx-seed="58" data-fx-params='{"blur":1,"brush":0.35,"slope":0,"hillY":0.3,"horizon":0.62,"drift":0,"speed":0}' data-fx-palette='{"bg":"#d9ccb7","surface":"#e9e0d2","ink":"#2a2622","accent":"#a8794a"}'>
+            <div class="stage stage--fade-b"><div class="at-rise fit" style="--fit-max:380px;--ax:max(24px, 50% - 190px);--ay:40px;--ay-sm:24px">
+              <div class="ui ui-panel ui-checks" data-ui="checklist">
+                <div class="ui-checks__head"><div class="ui-title">Ledger invariants</div><span class="ui-spacer"></span><div class="ui-meta" data-checks-count>8 of 8</div></div>
+                <div class="ui-checks__bar"><i data-checks-bar style="--k:1"></i></div>
+                <ul class="ui-checks__list">
+                  <li class="ui-check is-done"><span class="ui-check__box"><svg viewBox="0 0 16 16"><path d="m4.5 8.2 2.3 2.3 4.7-5"/></svg></span><span class="ui-check__label">Every journal sums to zero</span></li>
+                  <li class="ui-check is-done"><span class="ui-check__box"><svg viewBox="0 0 16 16"><path d="m4.5 8.2 2.3 2.3 4.7-5"/></svg></span><span class="ui-check__label">Every journal has two legs</span></li>
+                  <li class="ui-check is-done"><span class="ui-check__box"><svg viewBox="0 0 16 16"><path d="m4.5 8.2 2.3 2.3 4.7-5"/></svg></span><span class="ui-check__label">Trial balance is zero</span></li>
+                  <li class="ui-check is-done"><span class="ui-check__box"><svg viewBox="0 0 16 16"><path d="m4.5 8.2 2.3 2.3 4.7-5"/></svg></span><span class="ui-check__label">One capture per payment</span></li>
+                  <li class="ui-check is-done"><span class="ui-check__box"><svg viewBox="0 0 16 16"><path d="m4.5 8.2 2.3 2.3 4.7-5"/></svg></span><span class="ui-check__label">Captures match the ledger</span></li>
+                  <li class="ui-check is-done"><span class="ui-check__box"><svg viewBox="0 0 16 16"><path d="m4.5 8.2 2.3 2.3 4.7-5"/></svg></span><span class="ui-check__label">Refunds match the ledger</span></li>
+                  <li class="ui-check is-done"><span class="ui-check__box"><svg viewBox="0 0 16 16"><path d="m4.5 8.2 2.3 2.3 4.7-5"/></svg></span><span class="ui-check__label">Refund rows match their payment</span></li>
+                  <li class="ui-check is-done"><span class="ui-check__box"><svg viewBox="0 0 16 16"><path d="m4.5 8.2 2.3 2.3 4.7-5"/></svg></span><span class="ui-check__label">One successful attempt per payment</span></li>
+                </ul>
+              </div>
+            </div></div>
+          </div>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="proof" aria-labelledby="proof-h">
+    <div class="wrap">
+      <div class="section-head">
+        <h2 id="proof-h">Payment figures from the tests and a load test</h2>
+        <p>Measured on a laptop with Postgres, Redis and Kafka in Docker. The README has the method.</p>
+      </div>
+      <div class="stats" data-moment="counter-rolls">
+        <div class="stat"><p class="t-small">tests, with Testcontainers, jqwik and Toxiproxy</p><p class="t-stat">62</p></div>
+        <div class="stat"><p class="t-small">payments a second at 0% errors</p><p class="t-stat">147</p></div>
+        <div class="stat"><p class="t-small">payments, then the books still balanced</p><p class="t-stat">48,000</p></div>
+        <div class="stat"><p class="t-small">charge from 100 identical requests</p><p class="t-stat">1</p></div>
+      </div>
+      <ul class="rows fails">
+        <li><span class="rows__name">A client retries a request</span><span class="rows__value">IdempotencyTest</span></li>
+        <li><span class="rows__name">A PSP times out after charging</span><span class="rows__value">PaymentFlowTest</span></li>
+        <li><span class="rows__name">The process crashes mid PSP call</span><span class="rows__value">PaymentFlowTest</span></li>
+        <li><span class="rows__name">The same key comes with a new body</span><span class="rows__value">IdempotencyTest</span></li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="section" id="recon" aria-labelledby="recon-h">
+    <div class="wrap">
+      <div class="grid grid--top">
+        <div class="span-5 stack-6">
+          <h2 id="recon-h">Reconciles the ledger with PSP settlement files</h2>
+          <p class="t-lead">Each PSP's daily CSV is matched against captured payments. A match posts its settlement journal once; a wrong amount is flagged, never fixed.</p>
+          <ul class="stack-3">
+            <li>5,129 of 5,300 payments matched in one run</li>
+            <li>134 breaks, in line with the injected errors</li>
+            <li>Re-running a day posts nothing twice</li>
+          </ul>
+          <a class="link" href="https://github.com/devantaris/Ledger-Switch/tree/main/ledgerswitch-app/src/main/java/com/ledgerswitch/recon">Read the reconciliation code</a>
+        </div>
+        <div class="frame frame--split frame--lit span-6 start-7">
+          <div class="stage"><div class="at-rise fit" style="--fit-max:520px;--ax:max(24px, 50% - 260px);--ay:48px;--ay-sm:24px">
+            <div class="ui ui-panel rc" role="img" aria-label="A reconciliation run: per PSP, the settlement file's rows, how many matched, and the breaks: rows missing from the PSP file and amount mismatches">
+              <div class="pay__head"><b>Recon run</b><span class="ui-meta">5,300 payments, one UTC day</span><span class="ui-spacer"></span><span class="ui-chip ui-chip--accent">Done</span></div>
+              <table class="pay__j rc__t">
+                <thead><tr><th>PSP</th><th>File rows</th><th>Matched</th><th>Breaks</th></tr></thead>
+                <tbody>
+                  <tr><td class="mono">PSP_A</td><td>4,898</td><td>4,863</td><td>124</td></tr>
+                  <tr><td class="mono">PSP_B</td><td>70</td><td>70</td><td>1</td></tr>
+                  <tr><td class="mono">PSP_C</td><td>199</td><td>196</td><td>9</td></tr>
+                </tbody>
+              </table>
+              <p class="pay__sec">Breaks by kind</p>
+              <ul class="rc__k">
+                <li><span>Missing in the PSP file</span><b>96</b></li>
+                <li><span>Amount mismatch</span><b>38</b></li>
+                <li><span>Missing in the ledger</span><b>0</b></li>
+              </ul>
+            </div>
+          </div></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section ground-inverse" id="stack" aria-labelledby="stack-h">
+    <div class="wrap">
+      <div class="grid grid--top">
+        <div class="span-5 stack-6">
+          <h2 id="stack-h">LedgerSwitch runs on PostgreSQL, Kafka and Redis</h2>
+          <p class="t-lead">One Spring Boot app beside a mock PSP. Events leave through a transactional outbox, and every request is traced.</p>
+          <a class="link" href="https://github.com/devantaris/Ledger-Switch/blob/main/docker-compose.yml">See the Compose file</a>
+        </div>
+        <div class="frame frame--split span-6 start-7">
+          <div class="dg" data-diagram data-dg-still><script type="application/json">{"layout":"hub","alt":"LedgerSwitch reads and writes PostgreSQL, Redis and Kafka, and reports to Prometheus, Grafana and OpenTelemetry.","center":{"label":"LedgerSwitch","icon":"spring"},"spokes":[{"label":"PostgreSQL","icon":"postgres"},{"label":"Redis","icon":"redis"},{"label":"Kafka","icon":"kafka"},{"label":"Prometheus","icon":"prometheus"},{"label":"Grafana","icon":"grafana"},{"label":"OpenTelemetry","icon":"opentelemetry"},{"label":"Docker","icon":"docker"}]}</script></div>
+        </div>
+      </div>
+      <div class="marquee" data-moment="marquee-row" data-moment-opts='{"speed": 36}'>
+        <ul class="mo-mq__track"><li>Java 21</li><li>Spring Boot 3.5</li><li>PostgreSQL 16</li><li>Kafka</li><li>Redis</li><li>Resilience4j</li><li>Flyway</li><li>Testcontainers</li><li>jqwik</li><li>Toxiproxy</li><li>k6</li><li>Prometheus</li><li>Grafana</li><li>Jaeger</li></ul>
+      </div>
+    </div>
+  </section>
+
+  <section class="section g2m" id="faq" aria-labelledby="faq-h">
+    <div class="wrap grid grid--top">
+        <div class="span-5 stack-4">
+          <h2 id="faq-h">Questions</h2>
+          <p class="muted">Anything else goes in a GitHub issue.</p>
+          <a class="link" href="https://github.com/devantaris/Ledger-Switch/issues">Ask on GitHub</a>
+          <div class="frame frame--lit qs-frame">
+            <div class="stage"><div class="at-rise fit" style="--fit-max:440px;--ax:max(24px, 50% - 220px);--ay:32px;--ay-sm:24px">
+              <div class="ui ui-panel qs" role="img" aria-label="Quick start: clone the repository and start every service with Docker Compose">
+                <div class="pay__head"><span class="ui-dots" aria-hidden="true"><i></i><i></i><i></i></span><b>Quick start</b></div>
+                <pre class="qs__code"><span class="qs__p">$</span> git clone github.com/devantaris/Ledger-Switch
+<span class="qs__p">$</span> cd Ledger-Switch
+<span class="qs__p">$</span> docker compose --profile apps up -d --build
+<span class="qs__c">  Console  localhost:8080/dashboard.html</span>
+<span class="qs__c">  Grafana  localhost:3000</span></pre>
+              </div>
+            </div></div>
+          </div>
+        </div>
+        <div class="faq span-6 start-7">
+          <div class="faq__item"><h3>Can the switch run in production?</h3><p>No. It is a learning project, and the README lists seven known gaps.</p></div>
+          <div class="faq__item"><h3>What does LedgerSwitch need to run?</h3><p>Java 21 and Docker. One Compose command starts it all.</p></div>
+          <div class="faq__item"><h3>Does the switch call real PSPs?</h3><p>No. A mock plays PSP_A, PSP_B and PSP_C, with switches for outages and timeouts.</p></div>
+          <div class="faq__item"><h3>Why store money as paise?</h3><p>Integers are exact. Amounts are BIGINT paise, and the 2% fee rounds half-up.</p></div>
+          <div class="faq__item"><h3>Where do I start in the LedgerSwitch code?</h3><p>The learning roadmap in docs: ten phases, each with a failure to cause.</p></div>
+        </div>
+    </div>
+  </section>
+</main>
+
+<footer class="footer closing footer--dark ground-inverse" id="contact" aria-labelledby="close-h">
+  <div class="wrap">
+    <div class="closing__cta close--type">
+      <div class="section-head">
+        <h2 id="close-h">Watch the ledger balance live</h2>
+        <p>Runs on your laptop with one Docker Compose command.</p>
+      </div>
+      <a class="btn btn--primary btn--xl btn--wide" href="dashboard.html">Open the ops console<svg class="m-arrow" viewBox="0 0 12 12" aria-hidden="true"><path class="m-arrow__stem" d="M1 6h8"/><path class="m-arrow__head" d="M4.5 2.5 8 6l-3.5 3.5"/></svg></a>
+    </div>
+    <div class="closing__links">
+      <div class="grid">
+        <div class="span-4 stack-4">
+          <a class="footer__mark" href="#top">LedgerSwitch</a>
+          <p class="footer__lede">A payment switch with a double-entry ledger.</p>
+        </div>
+        <div class="span-2 footer__col"><h3>Product</h3><ul><li><a href="#console">Console</a></li><li><a href="#safety">Safety</a></li></ul></div>
+        <div class="span-2 footer__col"><h3>Proof</h3><ul><li><a href="#proof">Figures</a></li><li><a href="#recon">Recon</a></li></ul></div>
+        <div class="span-2 footer__col"><h3>Stack</h3><ul><li><a href="#stack">Tools</a></li><li><a href="#faq">Questions</a></li></ul></div>
+        <div class="span-2 footer__col"><h3>Code</h3><ul><li><a href="https://github.com/devantaris/Ledger-Switch">GitHub</a></li><li><a href="https://github.com/devantaris/Ledger-Switch/blob/main/docs/LEARNING_ROADMAP.md">Roadmap</a></li></ul></div>
+      </div>
+      <div class="footer__legal">
+        <span>&copy; 2026 LedgerSwitch</span>
+        <div class="socials"></div>
+        <span class="credits">Product names and logos are trademarks of their owners</span>
+      </div>
+    </div>
+  </div>
+</footer>
+
+<nav class="actionbar" aria-label="Quick actions">
+  <a class="btn btn--primary" href="dashboard.html">Open the ops console</a>
+</nav>
+
+<script type="module" src="assets/system.js"></script>
+<script type="module" src="assets/motion/motion.js"></script>
+<script type="module" src="assets/layout/layout.js"></script>
+<script type="module" src="assets/diagrams/mount.js"></script>
+</body>
+</html>

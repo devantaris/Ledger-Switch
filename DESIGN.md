@@ -1,62 +1,80 @@
-# Design system: LedgerSwitch ops console ("Night ledger")
+# Design system: LedgerSwitch site and ops console
 
-A dark-first operations console for the person paged at 2 a.m., with a light theme for daytime ops. The source of truth is the `:root` block in `ledgerswitch-app/src/main/resources/static/dashboard.html`.
+Two surfaces, one look:
 
-How it was made, layering three skills:
+- **The project site** at `/` (`static/index.html`). It was built with **taste-skill 2.5** (Leonxlnx), on the kit in `static/assets/`.
+- **The ops console** at `/dashboard.html`. It takes the site's palette, type and corners. Its layout and interactions are unchanged from the previous pass (see "Console" below).
 
-| Skill | What it contributed |
+## How the site was made
+
+taste-skill does not let you pick the look by taste: its dealers choose it, and a checker and a finish gate then hold the page to its rules. For this page the dealers chose:
+
+| Part | Dealt |
 |---|---|
-| Anthropic's **frontend-design** | A committed aesthetic, characterful self-hosted type, atmosphere, and one orchestrated entrance |
-| Emil Kowalski's **design engineering** (`emilkowalski/skills`) | Motion: custom easing, press feedback, interruptible transitions, nothing animated on keyboard actions, hover gated to fine pointers |
-| Vercel's **Web Interface Guidelines** | The review pass: URL state, real links, `Intl` formatting, typography, a11y, dark-mode form controls |
+| Kind | software (fintech) |
+| Hero | `split`: words left, the console overview in a window right, on the page's one effect |
+| Palette | `warm-black-gold`: ground `#0c0a08`, surface `#181512`, ink `#ffffff`, muted `#8f8a84`, accent and action `#c9a45a` |
+| Type | `plex`: IBM Plex Sans (display weight 500, tracking −2.5% to −3.5%) + IBM Plex Mono |
+| Radius | `sharp` (4 / 6 / 8) |
+| Nav, close, footer | `nav-centre`, `close-type`, `footer-dark` |
+| Rhythm | `dark-band`: one inverse (white) section, `#stack` |
+| Buttons, mark | `pill`, `initial` ("L") |
+| Effect | `grain-gradient`, live in the hero frame, with a pause button |
+| Card grounds | `painterly-landscape`, held still, one seed per panel |
+| Moments | `counter-rolls` on the measured figures (`#proof`), `marquee-row` on the tools (`#stack`) |
 
-Earlier passes also applied impeccable's Operate-mode rules and taste-skill's system rules.
+The page has nine screens at 1440×900, and every section is exactly one or two screens tall:
 
-## Signature
+| Section | Screens | What it shows |
+|---|---|---|
+| Hero | 1 | The console overview window |
+| Console | 1 | The app frame: the payment list beside one open payment, its attempts and its journals |
+| Safety | 2 | Four cards, each with live UI: the router's ranking, failover notices, the test run, the eight invariants |
+| Proof | 1 | Rolling figures and the failure scenarios with the tests that prove them |
+| Recon | 1 | The reconciliation run |
+| Stack | 1 | A hub diagram with the tools' real icons, and the marquee |
+| FAQ | 1 | Questions, with a quick-start panel |
+| Close and footer | 1 | The close and the footer |
 
-**The live balance proof** in the shell: `Dr ₹X = Cr ₹X`, followed by "n of 8 checks pass" and "checked … ago". One thin mint line sweeps across it each time the invariants are re-proven.
+**Copy rules.**
+- Every figure comes from the README: 62 tests, 147 payments/s at 0% errors, ~48,000 payments with balanced books, 100 identical requests → 1 charge, and the failover and recon runs.
+- Headings name the product or a part of it.
+- Buttons are a verb plus an object. "Open the ops console" is the one main action, worded the same in the nav, the hero, the close and the phone bar.
 
-| State | Looks like | When |
+**Checks.** The pages are checked with the skill's scripts:
+- `copy-lint`: 0 FAIL. One WARN is kept on purpose, the figures strip, because every figure comes from the README.
+- `consistency` at 1440 and 390, and the walk at 320.
+- The layout check at 1440, 1024, 820, 768 and 390.
+- `perf`.
+- `gate.mjs`, which returned **GATE: PASS** with four waivers, each for a part the kit itself draws. They are recorded with reasons in `.taste-skill/waivers.json`:
+  - the app frame's bottom fade over its tenth row;
+  - the marquee moment's moving track, its track running off the right edge, and that track's clone (three waivers).
+
+**Project rule kept.** There is no CDN at runtime. IBM Plex is self-hosted (`static/fonts/plex.css`, with latin and latin-ext subsets, so ₹ renders), and the icons are local SVGs in `static/assets/icons`.
+
+**Rerunning the kit.** Its scripts need a copy of the skill outside `~/.claude`, because `~/.claude/package.json` declares CommonJS and breaks the kit's ES modules.
+
+## Console
+
+The console keeps its "Night ledger" structure and every interaction:
+- the live balance proof and its sweep on re-verification;
+- the Ctrl/⌘ K palette, the live activity feed and the sliding tab indicator;
+- PSP focus from the chart legend, and hold-to-confirm reset;
+- the payment sheet with its j/k stepping, and URL state;
+- the phone layout.
+
+What changed is the skin:
+
+| Token | Dark | Light |
 | --- | --- | --- |
-| ok | Mint, "Books balance" | Fresh data, balanced |
-| bad | Coral field, ≠ | Any invariant fails |
-| stale | Neutral, clock icon, "Last proven balanced hh:mm:ss" | Data older than 3 polls, or the server is unreachable |
+| `--ground` / `--panel` / `--panel-2` / `--raised` | #0c0a08 / #12100d / #181512 / #1e1a16 | #f6f4ef / #fff / #f5f2eb / #fff |
+| `--line` / `--line-strong` | #29241e / #3b342c | #e5dfd4 / #cfc6b6 |
+| `--ink` / `--ink-2` / `--ink-3` | #f5f2ec / #bdb5aa / #958e85 | #0c0a08 / #4a443c / #625b52 |
+| `--signal` (brand, primary action, selected tab, focus) | #c9a45a | #8a6a1f |
+| `--good` `--warn` `--crit` `--info` | unchanged | unchanged |
+| `--s1`–`--s4` (PSP identity) | unchanged | unchanged |
 
-## Tokens (dark / light)
-
-| Token | Dark | Light | Use |
-| --- | --- | --- | --- |
-| `--ground` | #0a0f0d | #f3f5f1 | Page. A 28px ledger grid at 3–5% alpha, plus one soft glow at top left |
-| `--panel` / `--panel-2` / `--raised` | #101715 / #141d1a / #18231f | #fff / #f3f7f4 / #fff | Panels, headers and hover rows, overlays |
-| `--line` / `--line-strong` | #1f2b26 / #2d3c35 | #dde5df / #c3d0c7 | Hairlines / control borders |
-| `--ink` / `--ink-2` / `--ink-3` | #e9f0eb / #a9b8af / #8b9b92 | #0f1713 / #3f4d45 / #56655c | Text (all ≥ 4.5:1 on panel) |
-| `--signal` | #5ee6ad | #0b7a51 | Balanced, primary action, selected tab, focus |
-| `--good` `--warn` `--crit` `--info` | #66d995 #f3bb57 #ff8a7a #8fb8ff | #13783a #845500 #b9282e #2659a2 | Status text, each with a translucent `-bg` |
-| `--s1`–`--s4` | #338ced #e76624 #00a888 #d28e05 | #257de0 #f47230 #00b894 #f2a600 | PSP identity, fixed: PSP_A = s1, PSP_B = s2, PSP_C = s3 (passed the dataviz validator) |
-
-- **Type:** Schibsted Grotesk (variable, 400–900, self-hosted, with a latin-ext subset for ₹) carries all UI text. JetBrains Mono is used only for IDs, references and codes. Scale: 12 / 13 / 14 / 17 / 24 / 30.
-  - Tabular figures apply only where numbers align (tables, facts, the proof, amounts, chart labels). Schibsted's `tnum` also widens commas and full stops, so prose never gets it.
-- **Radius:** 6px boxes and controls, 4px small marks, pills for badges and chips.
-- **Easing:** `--ease-out` cubic-bezier(.23, 1, .32, 1) for UI; `--ease-in-out` (.77, 0, .175, 1) for on-screen movement such as the tab indicator; `--ease-drawer` (.32, .72, 0, 1) for the sheet.
-
-## Motion and interaction rules
-
-- Press feedback on every pressable: `scale(.97)` over 160ms.
-- Hover styles exist only under `(hover: hover) and (pointer: fine)`.
-- Entrance: panels rise once on first load, staggered 0–210ms. They start visible, so content never waits on an animation. Refreshes never animate.
-- Tab indicator: one element moved with `transform`, 260ms. It jumps without animating when the change came from the keyboard.
-- Live activity: only new rows enter (via `@starting-style`). Rows that have already entered never animate again, and the list holds still under the pointer.
-- Payment sheet: a non-modal drawer, 320ms in and 200ms out. Its URL carries `pay=<id>`. j/k step through the list, Esc closes, and focus returns to where you were. On phones the page behind it is inert.
-- Command palette (Ctrl/⌘ K): opened from the keyboard, so it appears instantly. Navigation, filters, PSP focus, actions, and pasting a payment ID.
-- Routing reset is **hold to confirm** (1.5s, by pointer or Space/Enter). The fill is visual; a timer decides. Release snaps back in 200ms.
-- Copy buttons morph to a check with a 2px blur crossfade.
-- Clicking a PSP in the chart legend focuses it: other series dim, its health row highlights, and the URL gains `focus=`.
-- `prefers-reduced-motion` keeps only opacity and colour transitions.
-
-## Content rules
-
-- Amounts are converted from minor units with `Intl.NumberFormat('en-IN', { style: 'currency' })`.
-- Times are relative, with an absolute title. Every on-screen time is a `<time>` that a 1-second ticker keeps current.
-- IDs show their last 8 characters, with a copy button and the full ID on hover. They carry `translate="no"`.
-- Status is shown as icon + label. Headings and buttons use Title Case. Use “curly quotes” and “…”.
-- Data that may be stale says so: a banner, an "as of" time, and the proof's stale state.
+- **Type:** IBM Plex Sans for the UI and IBM Plex Mono for IDs. Tabular figures only where numbers align.
+- **Radius:** 4px for boxes and controls, 3px for small marks.
+- **Status colour:** "Books balance" now reads in the status green (`--good`). Gold is the brand and the action, never a status, so it cannot be mistaken for amber "unknown".
+- **Motion:** unchanged. Custom ease-out, press at .97, nothing animated on keyboard actions, and hover only for fine pointers.
