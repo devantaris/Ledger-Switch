@@ -728,6 +728,7 @@ footer .keys { display: flex; gap: 14px; flex-wrap: wrap; }
 <div class="toasts" id="toasts" role="status" aria-live="polite"></div>
 <div class="sr-only" id="announcer" aria-live="polite"></div>
 
+<script src="assets/sandbox-api.js"></script>
 <script>
 (() => {
 'use strict';
@@ -809,16 +810,45 @@ function toast(msg, kind = 'good') {
   setTimeout(() => { el.style.opacity = '0'; el.style.transform = 'translateY(8px)'; setTimeout(() => el.remove(), 400); }, 4600);
 }
 
+let sandboxMode = new URLSearchParams(location.search).get('sandbox') === '1';
+function enableSandbox(reason) {
+  if (sandboxMode) return;
+  sandboxMode = true;
+  $('env').textContent = 'sandbox demo';
+  $('env').title = 'Interactive Browser Sandbox (no backend server required)';
+  toast('Running in interactive browser sandbox — click Poll, Reset Stats, Change Strategy, or Reconcile live.', 'good');
+  console.info('LedgerSwitch sandbox active:', reason);
+}
+
 async function api(path, opts = {}) {
+  if (sandboxMode && window.LedgerSandbox) {
+    return window.LedgerSandbox.handle(path, opts);
+  }
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), opts.timeout || 10000);
   try {
     const r = await fetch(path, { ...opts, signal: ctl.signal, headers: { 'Content-Type': 'application/json', ...(opts.headers || {}) } });
     const text = await r.text();
-    const body = text ? JSON.parse(text) : null;
-    if (!r.ok) { const err = new Error(body?.error?.message || `HTTP ${r.status}`); err.status = r.status; throw err; }
+    let body = null;
+    try { body = text ? JSON.parse(text) : null; } catch { body = null; }
+    if (!r.ok) {
+      // Fall back transparently to browser sandbox on static hosts (404/405/non-JSON HTML fallback)
+      if ((r.status === 404 || r.status === 405 || (r.ok === false && !body?.error)) && window.LedgerSandbox) {
+        enableSandbox(`HTTP ${r.status}`);
+        return window.LedgerSandbox.handle(path, opts);
+      }
+      const err = new Error(body?.error?.message || `HTTP ${r.status}`); err.status = r.status; throw err;
+    }
+    if (body === null && text && text.trimStart().startsWith('<') && window.LedgerSandbox) {
+      enableSandbox('Static HTML response');
+      return window.LedgerSandbox.handle(path, opts);
+    }
     return body;
   } catch (e) {
+    if (window.LedgerSandbox && e.name !== 'AbortError' && !e.status) {
+      enableSandbox(e.message);
+      return window.LedgerSandbox.handle(path, opts);
+    }
     if (e.name === 'AbortError') throw new Error('the request timed out');
     throw e;
   } finally { clearTimeout(timer); }

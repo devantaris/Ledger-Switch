@@ -169,6 +169,47 @@
   .qs__p { color: var(--u-accent-text); }
   .qs__c { color: var(--u-muted); }
   #stack .marquee { margin-top: var(--s-8); }
+  /* Interactive explainer & failure simulator section */
+  .sim-grid { margin-top: var(--s-6); align-items: stretch; }
+  .sim-video-card { background: var(--p-bg); border: 1px solid rgba(201,164,90,.28); border-radius: var(--u-r); overflow: hidden; box-shadow: var(--u-shadow); display: flex; flex-direction: column; }
+  .sim-video-bar { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-bottom: 1px solid rgba(255,255,255,.08); font-size: 12px; color: #bdb5aa; }
+  .sim-video-bar b { color: #f5f2ec; font-weight: 500; }
+  .sim-video-wrap { position: relative; background: #0c0a08; aspect-ratio: 16 / 9; }
+  .sim-video-wrap video { width: 100%; height: 100%; display: block; object-fit: contain; background: #0c0a08; }
+  .sim-video-foot { padding: 14px 16px; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; border-top: 1px solid rgba(255,255,255,.08); font-size: 13px; color: #bdb5aa; }
+  .sim-video-foot .btn--secondary { background: rgba(201,164,90,.16); color: #f5f2ec; border: 1px solid rgba(201,164,90,.45); }
+  .sim-video-foot .btn--secondary:hover { background: rgba(201,164,90,.28); border-color: #c9a45a; }
+  .sim-panel {
+    --fx-bg: #12100d; --fx-surface: #181512; --fx-ink: #f5f2ec; --fx-muted: #a39b90; --fx-accent: #c9a45a; --fx-accent-ink: #0c0a08;
+    background: var(--u-bg); color: var(--u-ink); border: 1px solid rgba(201,164,90,.28); border-radius: var(--u-r);
+    padding: 0; display: flex; flex-direction: column; font-size: 13px;
+  }
+  .sim-controls { display: flex; flex-wrap: wrap; gap: 8px; padding: 14px 16px; border-bottom: 1px solid var(--u-line); background: rgba(255,255,255,.015); }
+  .sim-btn { appearance: none; border: 1px solid var(--u-border); background: transparent; color: var(--u-ink); font: 500 12.5px/1 var(--font-text); padding: 9px 12px; border-radius: 999px; cursor: pointer; transition: border-color .15s, background .15s, color .15s; }
+  .sim-btn:hover { border-color: var(--p-accent); }
+  .sim-btn[aria-pressed="true"] { background: var(--p-accent); border-color: var(--p-accent); color: var(--p-accent-ink); font-weight: 600; }
+  .sim-metrics { display: grid; grid-template-columns: 1fr auto auto; gap: 14px; align-items: center; padding: 12px 16px; border-bottom: 1px solid var(--u-line); }
+  .sim-badge { font: 500 11.5px/1 var(--font-mono); padding: 5px 9px; border-radius: 999px; border: 1px solid var(--u-border); justify-self: start; }
+  .sim-badge--good { color: #66d995; border-color: rgba(102,217,149,.4); background: rgba(102,217,149,.09); }
+  .sim-badge--warn { color: #f3bb57; border-color: rgba(243,187,87,.4); background: rgba(243,187,87,.09); }
+  .sim-badge--crit { color: #ff8a7a; border-color: rgba(255,138,122,.4); background: rgba(255,138,122,.1); }
+  .sim-kpi { font: 500 12px/1.2 var(--font-mono); color: var(--u-muted); }
+  .sim-kpi b { color: var(--u-ink); font-weight: 600; }
+  .sim-head { padding: 14px 16px 4px; }
+  .sim-head h3 { margin: 0 0 4px; font-size: 16px; font-weight: 600; }
+  .sim-head p { margin: 0; font-size: 13px; color: var(--u-muted); line-height: 1.45; }
+  .sim-steps { list-style: none; margin: 0; padding: 10px 16px 12px; display: grid; gap: 7px; }
+  .sim-step { display: grid; grid-template-columns: 14px 1fr auto; gap: 10px; align-items: start; font-size: 12.5px; line-height: 1.4; transition: opacity .22s ease, transform .22s ease; }
+  .sim-step.is-pending { opacity: .22; transform: translateX(-4px); }
+  .sim-step time { font-size: 11.5px; color: var(--u-muted); white-space: nowrap; }
+  .sim-dot { width: 8px; height: 8px; border-radius: 50%; margin-top: 5px; background: var(--p-accent); }
+  .sim-dot--ok { background: #66d995; }
+  .sim-dot--warn { background: #f3bb57; }
+  .sim-dot--crit { background: #ff8a7a; }
+  .sim-dot--route { background: #c9a45a; }
+  .sim-ok { color: #66d995; font-family: var(--font-mono); }
+  .sim-crit { color: #ff8a7a; font-family: var(--font-mono); }
+  @media (max-width: 1023px) { .sim-grid > .span-6 { grid-column: 1 / -1; } }
 </style>
 </head>
 <body class="bg-paper bg-topglow">
@@ -185,6 +226,7 @@
     <a class="skip-link" href="#top">Skip to content</a>
     <a class="nav__logo" href="#top"><span class="mark mark--initial" aria-hidden="true">L</span>LedgerSwitch</a>
     <nav class="nav__links" aria-label="Main">
+      <div class="nav__item"><a class="nav__link" href="#explainer">Simulator</a></div>
       <div class="nav__item"><a class="nav__link" href="#console">Console</a></div>
       <div class="nav__item"><a class="nav__link" href="#safety">Safety</a></div>
       <div class="nav__item"><a class="nav__link" href="#proof">Proof</a></div>
@@ -233,6 +275,57 @@
         </div>
       </div>
     </div></div>
+  </section>
+
+  <section class="section" id="explainer" aria-labelledby="explainer-h">
+    <div class="wrap">
+      <div class="grid grid--top">
+        <h2 id="explainer-h" class="span-5">Watch how the switch resolves ambiguity — or trigger it live</h2>
+        <div class="span-6 start-7 stack-4">
+          <p class="muted">Play the 25-second illustrated walkthrough on the left, or fire simulated timeouts, duplicate retry storms, hard declines, and unbalanced writes in the browser sandbox.</p>
+        </div>
+      </div>
+      <div class="grid sim-grid">
+        <div class="span-6 sim-video-card">
+          <div class="sim-video-bar">
+            <span class="ui-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+            <b>Illustrated Explainer</b>
+            <span class="ui-spacer"></span>
+            <span class="mono">25s · with audio</span>
+          </div>
+          <div class="sim-video-wrap">
+            <video controls playsinline preload="metadata" poster="share.jpg" src="media/explainer.mp4" aria-label="LedgerSwitch 25-second illustrated explainer video covering 2s timeouts, idempotency polling, deterministic failover, and PostgreSQL double-entry invariants."></video>
+          </div>
+          <div class="sim-video-foot">
+            <span>2s timeout · Idempotency · Failover · Ledger proof</span>
+            <a class="btn btn--secondary" href="dashboard.html">Launch Ops Console Sandbox</a>
+          </div>
+        </div>
+        <div class="span-6 start-7 ui ui-panel sim-panel" id="lsSim" aria-label="Interactive failure and ledger simulator">
+          <div class="sim-controls" role="group" aria-label="Simulation scenarios">
+            <button type="button" class="sim-btn" data-sim="timeout" aria-pressed="true">2.0s Timeout → Poll</button>
+            <button type="button" class="sim-btn" data-sim="retries" aria-pressed="false">Spam 10× Retries</button>
+            <button type="button" class="sim-btn" data-sim="failover" aria-pressed="false">PSP_A Decline → Failover</button>
+            <button type="button" class="sim-btn" data-sim="unbalanced" aria-pressed="false">Unbalanced DB Write</button>
+          </div>
+          <div class="sim-metrics">
+            <span class="sim-badge sim-badge--warn" id="simBadge">UNKNOWN → CAPTURED</span>
+            <span class="sim-kpi">Charges fired: <b id="simCharges">1</b></span>
+            <span class="sim-kpi">Retries blocked: <b id="simBlocked">0</b></span>
+          </div>
+          <div class="sim-head">
+            <h3 id="simTitle">2.0s PSP_A Timeout + Active Poll</h3>
+            <p id="simSummary">PSP_A timed out at 2.0s. Failover is blocked while outcome is UNKNOWN.</p>
+          </div>
+          <ol class="sim-steps" id="simSteps"></ol>
+          <p class="pay__sec" style="padding-top:4px">Double-entry journal check</p>
+          <table class="pay__j" style="margin-bottom:14px">
+            <thead><tr><th>Account</th><th>Debit</th><th>Credit</th></tr></thead>
+            <tbody id="simJournalBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
   </section>
 
   <section class="section" id="console" aria-labelledby="console-h">
@@ -551,5 +644,6 @@
 <script type="module" src="assets/motion/motion.js"></script>
 <script type="module" src="assets/layout/layout.js"></script>
 <script type="module" src="assets/diagrams/mount.js"></script>
+<script defer src="assets/simulator.js"></script>
 </body>
 </html>
