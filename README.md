@@ -1,5 +1,7 @@
 # LedgerSwitch
 
+**Live Showcase & Interactive Sandbox:** https://ledger-switch.vercel.app (project walkthrough, failure simulator & [browser Ops Console](https://ledger-switch.vercel.app/dashboard.html))
+
 A payment switch with a double-entry ledger. Merchants send payment requests; LedgerSwitch routes each one to the best of several payment service providers (PSPs), survives timeouts, duplicates and outages without losing or double-charging money, records every paisa in an append-only double-entry ledger, publishes events through a transactional outbox to Kafka, and reconciles the ledger against the PSPs' settlement files.
 
 Every design choice answers one question: **how could money get lost or double-charged here, and how do we stop it?**
